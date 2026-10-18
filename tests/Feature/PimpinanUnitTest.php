@@ -139,10 +139,10 @@ class PimpinanUnitTest extends TestCase
     }
 
     /**
-     * Daftar rekening bank hanya memuat rekening unit yang sedang aktif ditambah
-     * rekening umum yang memang berlaku untuk semua unit.
+     * Daftar rekening bank hanya memuat rekening unit yang sedang aktif; rekening
+     * umum (tanpa unit kerja) hanya terlihat oleh pengguna berakses seluruh unit.
      */
-    public function test_rekening_bank_terbatas_pada_unit_aktif_dan_rekening_umum(): void
+    public function test_rekening_bank_terbatas_pada_unit_aktif(): void
     {
         $unitLain = UnitKerja::create(['name' => 'Unit Lain']);
 
@@ -156,8 +156,8 @@ class PimpinanUnitTest extends TestCase
 
         Livewire::test(ListRekeningBanks::class)
             ->assertOk()
-            ->assertCanSeeTableRecords([$milikSendiri, $umum])
-            ->assertCanNotSeeTableRecords([$milikUnitKedua, $milikUnitLain]);
+            ->assertCanSeeTableRecords([$milikSendiri])
+            ->assertCanNotSeeTableRecords([$milikUnitKedua, $milikUnitLain, $umum]);
     }
 
     /**

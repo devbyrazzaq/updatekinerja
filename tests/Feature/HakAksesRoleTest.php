@@ -216,6 +216,28 @@ class HakAksesRoleTest extends TestCase
     }
 
     /**
+     * Rekening umum (tanpa unit kerja) hanya terlihat oleh pengguna berakses seluruh
+     * unit; pengguna berlingkup unit hanya melihat rekening milik unitnya.
+     */
+    public function test_rekening_tanpa_unit_kerja_hanya_terlihat_oleh_akses_seluruh_unit(): void
+    {
+        [$unitA, $unitB] = UnitKerja::factory()->count(2)->create();
+        $rekeningUnitA = RekeningBank::factory()->create(['unit_kerja_id' => $unitA->id]);
+        RekeningBank::factory()->create(['unit_kerja_id' => $unitB->id]);
+        RekeningBank::factory()->create(['unit_kerja_id' => null]);
+
+        $this->actingAs($this->akun(EnumRole::PimpinanUnit, $unitA));
+        $this->assertSame([$rekeningUnitA->id], RekeningBankResource::getEloquentQuery()->pluck('id')->all());
+
+        $this->actingAs($this->akun(EnumRole::SuperAdmin));
+        $this->assertSame(3, RekeningBankResource::getEloquentQuery()->count());
+
+        Role::findByName(EnumRole::BiroKeuangan->value)->givePermissionTo(RekeningBankResource::getPermissionName('view_any'));
+        $this->actingAs($this->akun(EnumRole::BiroKeuangan));
+        $this->assertSame(3, RekeningBankResource::getEloquentQuery()->count());
+    }
+
+    /**
      * Akses seluruh unit melekat pada role: pengguna yang merangkap Biro Keuangan dan
      * Pimpinan Unit melihat seluruh unit di menu keuangan, tetapi menu Pimpinan Unit
      * (Pelaksanaan, Pemasukan, Rekening Bank) tetap dibatasi unitnya sendiri.

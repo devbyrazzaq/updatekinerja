@@ -52,14 +52,11 @@ class RekeningBankResource extends Resource
 
         $user = auth()->user();
 
+        // Pengguna berlingkup unit hanya melihat rekening milik unitnya; rekening umum
+        // (tanpa unit kerja) hanya tampil bagi pengguna berakses seluruh unit seperti
+        // Super Admin dan Biro Keuangan.
         if ($user !== null && ! $user->canViewAllUnitData(static::getPermissionName('view_any'))) {
-            // Rekening umum (tanpa unit kerja) tetap terlihat karena juga menjadi
-            // pilihan pencairan unit mana pun.
-            $unitIds = PermissionRegistrar::permittedUnitIds($user)->all();
-
-            $query->where(fn (Builder $scoped): Builder => $scoped
-                ->whereIn('unit_kerja_id', $unitIds)
-                ->orWhereNull('unit_kerja_id'));
+            $query->whereIn('unit_kerja_id', PermissionRegistrar::permittedUnitIds($user)->all());
         }
 
         return $query;
@@ -77,8 +74,7 @@ class RekeningBankResource extends Resource
 
     /**
      * Pengguna berlingkup unit hanya boleh mengubah rekening milik unitnya sendiri;
-     * rekening umum yang dipakai bersama tetap menjadi wewenang pengguna berakses
-     * penuh walau ikut terlihat di daftar.
+     * rekening umum yang dipakai bersama menjadi wewenang pengguna berakses penuh.
      */
     protected static function dapatDikelola(Model $record): bool
     {
