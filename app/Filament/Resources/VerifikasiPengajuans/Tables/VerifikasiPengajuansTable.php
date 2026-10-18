@@ -34,6 +34,7 @@ class VerifikasiPengajuansTable
     public static function configure(Table $table, string $resource = VerifikasiPengajuanResource::class): Table
     {
         return $table
+            ->description('Tabel ini memuat pengajuan seluruh unit kerja. Untuk melihat pengajuan per unit kerja, gunakan filter Unit Kerja.')
             ->emptyStateHeading('Tidak ada pengajuan yang menunggu verifikasi')
             ->emptyStateDescription('Pengajuan program kerja yang diajukan akan tampil di sini.')
             ->emptyStateIcon('heroicon-o-clipboard-document-list')

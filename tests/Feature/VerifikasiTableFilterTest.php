@@ -110,6 +110,12 @@ class VerifikasiTableFilterTest extends TestCase
             ->assertCanNotSeeTableRecords([$lama]);
     }
 
+    public function test_verifikasi_pengajuan_menampilkan_keterangan_filter_unit_kerja(): void
+    {
+        Livewire::test(ListVerifikasiPengajuans::class)
+            ->assertSee('Untuk melihat pengajuan per unit kerja, gunakan filter Unit Kerja.');
+    }
+
     public function test_rentang_waktu_inklusif_pada_kedua_ujungnya(): void
     {
         $pengajuan = $this->pengajuan($this->unitA, '2026-02-15 23:30:00');
