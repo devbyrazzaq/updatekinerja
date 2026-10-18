@@ -144,7 +144,7 @@
                 </span>
 
                 <span @class([
-                    'mt-2 text-xs font-medium',
+                    'mt-2 text-sm font-medium',
                     'text-red-600 dark:text-red-400' => $isRejected,
                     'text-orange-600 dark:text-orange-400' => $isRevisi,
                     'text-gray-500 dark:text-gray-400' => $isDibatalkan,
@@ -152,7 +152,7 @@
                     'text-gray-500 dark:text-gray-400' => ! $isComplete && ! $isCurrent,
                 ])>{{ $record->labelTahapan($stage) }}</span>
 
-                <span class="mt-1 text-[11px] leading-tight text-gray-400 dark:text-gray-500">
+                <span class="mt-1 text-sm leading-snug text-gray-500 dark:text-gray-400">
                     @if ($isRejected)
                         Realisasi ditolak pada tahap ini.
                     @elseif ($isRevisi)
