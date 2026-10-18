@@ -5,14 +5,17 @@ namespace App\Filament\Resources\Pemasukans\Widgets;
 use App\Enums\EnumStatusPemasukan;
 use App\Filament\Resources\Concerns\HasUnitKerjaStat;
 use App\Models\Pemasukan;
+use App\Models\TahunKerja;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Database\Eloquent\Builder;
+use Livewire\Attributes\Reactive;
 
 /**
- * Ringkasan pemasukan mengikuti unit kerja yang dipilih di halaman. Bila belum ada
- * unit yang dipilih, angka dihitung dari seluruh unit yang boleh diakses pengguna.
+ * Ringkasan pemasukan mengikuti tahun kerja dan unit kerja yang dipilih di halaman.
+ * Bila belum ada unit yang dipilih, angka dihitung dari seluruh unit yang boleh
+ * diakses pengguna; bila belum ada tahun kerja, dari seluruh tahun kerja.
  */
 class PemasukanOverview extends StatsOverviewWidget
 {
@@ -21,6 +24,12 @@ class PemasukanOverview extends StatsOverviewWidget
     protected ?string $pollingInterval = null;
 
     protected array|int|null $columns = 2;
+
+    /**
+     * Tahun kerja terpilih dari halaman induk. Null berarti seluruh tahun kerja.
+     */
+    #[Reactive]
+    public ?int $tahunKerjaId = null;
 
     /**
      * @return array<int, Stat>
@@ -89,6 +98,12 @@ class PemasukanOverview extends StatsOverviewWidget
 
         if ($unitIds !== null) {
             $query->whereIn('unit_kerja_id', $unitIds);
+        }
+
+        $tahunKerja = TahunKerja::find($this->tahunKerjaId);
+
+        if ($tahunKerja !== null) {
+            $query->padaTahunKerja($tahunKerja);
         }
 
         return $query;

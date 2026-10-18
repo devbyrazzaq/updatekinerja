@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Concerns;
 
 use App\Models\UnitKerja;
 use App\Services\PermissionRegistrar;
+use Filament\Forms\Components\Field;
 use Filament\Forms\Components\Select;
 use Filament\Schemas\Components\Section;
 use Filament\Support\Icons\Heroicon;
@@ -32,8 +33,10 @@ trait HasUnitKerjaPageFilter
     /**
      * Panel penyaring, ditempatkan di paling atas badan halaman sehingga mendahului
      * ringkasan dan tabel yang angkanya ditentukan olehnya.
+     *
+     * @param  array<int, Field>  $penyaringLain  Penyaring halaman lain yang tampil sebelum unit kerja.
      */
-    protected function penyaringUnitKerjaSection(): Section
+    protected function penyaringUnitKerjaSection(array $penyaringLain = []): Section
     {
         $unitKerjaOptions = $this->unitKerjaOptions();
         $pilihanTunggal = count($unitKerjaOptions) <= 1;
@@ -44,7 +47,9 @@ trait HasUnitKerjaPageFilter
                 : 'Pilih unit kerja untuk menyaring data yang tampil. Kosongkan untuk menampilkan seluruh unit.')
             ->icon(Heroicon::OutlinedFunnel)
             ->collapsible()
+            ->columns(count($penyaringLain) + 1)
             ->schema([
+                ...$penyaringLain,
                 Select::make('unitKerjaId')
                     ->label('Unit Kerja')
                     ->placeholder('Semua Unit Kerja')

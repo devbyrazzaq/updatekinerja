@@ -266,32 +266,18 @@ class BukuAnggaran
     }
 
     /**
-     * Pemasukan unit kerja pada tahun kerja ini. Tahun kerjanya diambil dari pengajuan
-     * atau realisasi yang ditautkan; pemasukan tanpa tautan dinilai dari tanggal
-     * pelaksanaannya terhadap rentang tahun kerja.
+     * Pemasukan unit kerja pada tahun kerja ini ({@see Pemasukan::scopePadaTahunKerja()}).
      *
      * @return Collection<int, MutasiAnggaran>
      */
     protected function barisPemasukan(): Collection
     {
-        $tahunKerjaId = $this->tahunKerja->getKey();
-
         return Pemasukan::query()
             ->where('unit_kerja_id', $this->unitKerjaId)
             // Hanya pemasukan yang sudah melewati verifikasi tiga tahap dan dilengkapi
             // bukti tanda terima yang dihitung sebagai pemasukan sungguhan.
             ->where('status', EnumStatusPemasukan::Valid)
-            ->where(function (Builder $query) use ($tahunKerjaId): void {
-                $query
-                    ->whereHas('pengajuanProgramKerja.penawaranProgramKerja', fn (Builder $penawaran): Builder => $penawaran
-                        ->where('tahun_kerja_id', $tahunKerjaId))
-                    ->orWhereHas('realisasiProgramKerja.pengajuanProgramKerja.penawaranProgramKerja', fn (Builder $penawaran): Builder => $penawaran
-                        ->where('tahun_kerja_id', $tahunKerjaId))
-                    ->orWhere(fn (Builder $tanpaTautan): Builder => $tanpaTautan
-                        ->whereNull('pengajuan_program_kerja_id')
-                        ->whereNull('realisasi_program_kerja_id')
-                        ->whereBetween('tanggal_pelaksanaan', $this->rentangTahunKerja()));
-            })
+            ->padaTahunKerja($this->tahunKerja)
             ->get()
             ->map(fn (Pemasukan $pemasukan): MutasiAnggaran => new MutasiAnggaran(
                 tanggal: $pemasukan->tanggal_pelaksanaan,
@@ -304,20 +290,5 @@ class BukuAnggaran
                 url: PemasukanResource::getUrl('view', ['record' => $pemasukan]),
                 unitKerjaId: $this->unitKerjaId,
             ));
-    }
-
-    /**
-     * Rentang tanggal tahun kerja untuk menilai pemasukan yang tidak tertaut pengajuan
-     * maupun realisasi. Batas yang belum diisi dilebarkan agar tidak ada yang tersaring
-     * keluar tanpa alasan.
-     *
-     * @return array{0: string, 1: string}
-     */
-    protected function rentangTahunKerja(): array
-    {
-        return [
-            ($this->tahunKerja->start_datetime ?? now()->subCentury())->toDateString(),
-            ($this->tahunKerja->end_datetime ?? now()->addCentury())->toDateString(),
-        ];
     }
 }

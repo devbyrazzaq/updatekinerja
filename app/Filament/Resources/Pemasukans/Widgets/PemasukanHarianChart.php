@@ -6,15 +6,18 @@ use App\Enums\EnumStatusPemasukan;
 use App\Filament\Resources\Concerns\HasUnitKerjaStat;
 use App\Models\Pemasukan;
 use App\Models\Periode;
+use App\Models\TahunKerja;
 use App\Services\KonteksProgramKerja;
 use Filament\Support\RawJs;
 use Filament\Widgets\ChartWidget;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Livewire\Attributes\Reactive;
 
 /**
- * Grafik batang nominal pemasukan per tanggal pelaksanaan selama periode aktif.
+ * Grafik batang nominal pemasukan per tanggal pelaksanaan pada tahun kerja yang
+ * dipilih di halaman, atau selama periode aktif bila tidak ada tahun kerja terpilih.
  * Batangnya ditumpuk menjadi pemasukan valid dan yang masih dalam verifikasi, sama
  * seperti pemisahan pada {@see PemasukanOverview}, dan mengikuti unit kerja yang
  * dipilih di halaman.
@@ -35,12 +38,24 @@ class PemasukanHarianChart extends ChartWidget
     protected ?string $maxHeight = '280px';
 
     /**
+     * Tahun kerja terpilih dari halaman induk. Null berarti mengikuti periode aktif.
+     */
+    #[Reactive]
+    public ?int $tahunKerjaId = null;
+
+    /**
      * Cache periode aktif agar tidak dikueri berulang dalam satu request.
      */
     protected Periode|false|null $cachedPeriode = null;
 
     public function getDescription(): ?string
     {
+        $tahunKerja = $this->tahunKerjaTerpilih();
+
+        if ($tahunKerja !== null) {
+            return "Nominal pemasukan per tanggal pelaksanaan pada {$tahunKerja->name}.";
+        }
+
         $periode = $this->periodeAktif();
 
         if ($periode === null) {
@@ -150,8 +165,8 @@ class PemasukanHarianChart extends ChartWidget
     }
 
     /**
-     * Pemasukan dalam rentang periode aktif, dibatasi unit kerja terpilih maupun scope
-     * data pengguna.
+     * Pemasukan pada tahun kerja terpilih, atau dalam rentang periode aktif bila tidak
+     * ada tahun kerja terpilih, dibatasi unit kerja terpilih maupun scope data pengguna.
      *
      * @return Builder<Pemasukan>
      */
@@ -159,14 +174,20 @@ class PemasukanHarianChart extends ChartWidget
     {
         $query = Pemasukan::query()->whereNotNull('tanggal_pelaksanaan');
 
-        $periode = $this->periodeAktif();
+        $tahunKerja = $this->tahunKerjaTerpilih();
 
-        if ($periode?->start_datetime !== null) {
-            $query->whereDate('tanggal_pelaksanaan', '>=', $periode->start_datetime);
-        }
+        if ($tahunKerja !== null) {
+            $query->padaTahunKerja($tahunKerja);
+        } else {
+            $periode = $this->periodeAktif();
 
-        if ($periode?->end_datetime !== null) {
-            $query->whereDate('tanggal_pelaksanaan', '<=', $periode->end_datetime);
+            if ($periode?->start_datetime !== null) {
+                $query->whereDate('tanggal_pelaksanaan', '>=', $periode->start_datetime);
+            }
+
+            if ($periode?->end_datetime !== null) {
+                $query->whereDate('tanggal_pelaksanaan', '<=', $periode->end_datetime);
+            }
         }
 
         $unitIds = $this->scopedUnitIds();
@@ -176,6 +197,11 @@ class PemasukanHarianChart extends ChartWidget
         }
 
         return $query;
+    }
+
+    protected function tahunKerjaTerpilih(): ?TahunKerja
+    {
+        return TahunKerja::find($this->tahunKerjaId);
     }
 
     /**

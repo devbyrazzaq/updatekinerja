@@ -7,6 +7,7 @@ use App\Enums\EnumStatusPemasukan;
 use App\Enums\EnumSumberPemasukan;
 use App\Enums\EnumTahapanPemasukan;
 use Database\Factories\PemasukanFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -97,6 +98,34 @@ class Pemasukan extends Model
     public function logs(): HasMany
     {
         return $this->hasMany(PemasukanLog::class);
+    }
+
+    /**
+     * Pemasukan pada satu tahun kerja. Tahun kerjanya diambil dari pengajuan atau
+     * realisasi yang ditautkan; pemasukan tanpa tautan dinilai dari tanggal
+     * pelaksanaannya terhadap rentang tahun kerja. Batas rentang yang belum diisi
+     * dilebarkan agar tidak ada yang tersaring keluar tanpa alasan.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopePadaTahunKerja(Builder $query, TahunKerja $tahunKerja): Builder
+    {
+        $tahunKerjaId = $tahunKerja->getKey();
+        $rentang = [
+            ($tahunKerja->start_datetime ?? now()->subCentury())->toDateString(),
+            ($tahunKerja->end_datetime ?? now()->addCentury())->toDateString(),
+        ];
+
+        return $query->where(fn (Builder $query): Builder => $query
+            ->whereHas('pengajuanProgramKerja.penawaranProgramKerja', fn (Builder $penawaran): Builder => $penawaran
+                ->where('tahun_kerja_id', $tahunKerjaId))
+            ->orWhereHas('realisasiProgramKerja.pengajuanProgramKerja.penawaranProgramKerja', fn (Builder $penawaran): Builder => $penawaran
+                ->where('tahun_kerja_id', $tahunKerjaId))
+            ->orWhere(fn (Builder $tanpaTautan): Builder => $tanpaTautan
+                ->whereNull('pengajuan_program_kerja_id')
+                ->whereNull('realisasi_program_kerja_id')
+                ->whereBetween('tanggal_pelaksanaan', $rentang)));
     }
 
     /**

@@ -208,6 +208,63 @@ class PemasukanTest extends TestCase
             ->assertSet('unitKerjaId', $unit->id);
     }
 
+    public function test_page_defaults_the_tahun_kerja_filter_to_the_running_year(): void
+    {
+        ['pengajuan' => $pengajuan] = $this->seedProgramKerja();
+
+        Livewire::test(ListPemasukans::class)
+            ->assertSet('tahunKerjaId', $pengajuan->penawaranProgramKerja->tahun_kerja_id)
+            ->assertSee('Tahun Kerja');
+    }
+
+    /**
+     * Tabel dan ringkasan hanya memuat pemasukan tahun kerja terpilih, baik yang
+     * tertaut pengajuan maupun yang berdiri sendiri (dinilai dari tanggalnya).
+     */
+    public function test_table_and_overview_follow_the_selected_tahun_kerja(): void
+    {
+        ['unit' => $unit, 'pengajuan' => $pengajuan] = $this->seedProgramKerja();
+        $berjalan = $pengajuan->penawaranProgramKerja->tahunKerja;
+        $lalu = TahunKerja::create([
+            'periode_id' => $berjalan->periode_id,
+            'name' => 'TA 2025',
+            'start_datetime' => '2025-01-01',
+            'end_datetime' => '2025-12-31',
+            'status' => EnumStatusTahunKerja::Selesai,
+        ]);
+
+        $tertaut = Pemasukan::factory()->create([
+            'unit_kerja_id' => $unit->id,
+            'sumber' => EnumSumberPemasukan::Pengajuan,
+            'pengajuan_program_kerja_id' => $pengajuan->id,
+            'tanggal_pelaksanaan' => '2025-06-01',
+            'nominal_pendapatan' => 1_000_000,
+            'status' => EnumStatusPemasukan::Valid,
+        ]);
+        $tahunLalu = Pemasukan::factory()->create([
+            'unit_kerja_id' => $unit->id,
+            'tanggal_pelaksanaan' => '2025-06-01',
+            'nominal_pendapatan' => 7_000_000,
+            'status' => EnumStatusPemasukan::Valid,
+        ]);
+
+        Livewire::test(ListPemasukans::class)
+            ->assertCanSeeTableRecords([$tertaut])
+            ->assertCanNotSeeTableRecords([$tahunLalu])
+            ->set('tahunKerjaId', $lalu->id)
+            ->assertCanSeeTableRecords([$tahunLalu])
+            ->assertCanNotSeeTableRecords([$tertaut])
+            ->set('tahunKerjaId', null)
+            ->assertCanSeeTableRecords([$tertaut, $tahunLalu]);
+
+        Livewire::test(PemasukanOverview::class, ['unitKerjaId' => $unit->id, 'tahunKerjaId' => $berjalan->id])
+            ->assertSee('Rp 1.000.000')
+            ->assertDontSee('Rp 8.000.000');
+
+        Livewire::test(PemasukanOverview::class, ['unitKerjaId' => $unit->id, 'tahunKerjaId' => null])
+            ->assertSee('Rp 8.000.000');
+    }
+
     public function test_page_keeps_all_units_for_privileged_user(): void
     {
         $this->seedProgramKerja();

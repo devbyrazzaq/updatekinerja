@@ -12,6 +12,7 @@ use App\Filament\Actions\CaptchaDeleteBulkAction;
 use App\Filament\Actions\MediaAction;
 use App\Filament\Actions\UnggahBuktiPemasukanAction;
 use App\Models\Pemasukan;
+use App\Models\TahunKerja;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
 use Filament\Tables\Columns\Summarizers\Sum;
@@ -34,6 +35,12 @@ class PemasukansTable
 
                 if ($unitKerjaId !== null) {
                     $query->where('unit_kerja_id', $unitKerjaId);
+                }
+
+                $tahunKerja = TahunKerja::find($table->getLivewire()->tahunKerjaId ?? null);
+
+                if ($tahunKerja !== null) {
+                    $query->padaTahunKerja($tahunKerja);
                 }
             })
             ->columns([
