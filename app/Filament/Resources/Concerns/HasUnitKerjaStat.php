@@ -33,6 +33,13 @@ trait HasUnitKerjaStat
     public ?string $permissionLingkup = null;
 
     /**
+     * Halaman induk khusus satu unit kerja (lihat MenampilkanSatuUnitKerja): tanpa
+     * unit terpilih, ringkasan menunggu pilihan unit alih-alih merangkum seluruh unit.
+     */
+    #[Locked]
+    public bool $satuUnit = false;
+
+    /**
      * Stat unit kerja: nama unit terpilih, nama unit tunggal bila cakupan pengguna
      * memang hanya satu, atau "Semua Unit" beserta daftar unit yang tercakup.
      *
@@ -45,6 +52,13 @@ trait HasUnitKerjaStat
 
             return Stat::make('Unit Kerja', $nama)
                 ->description('Unit kerja yang sedang ditampilkan')
+                ->descriptionIcon(Heroicon::OutlinedBuildingOffice2)
+                ->color('gray');
+        }
+
+        if ($this->satuUnit) {
+            return Stat::make('Unit Kerja', 'Belum dipilih')
+                ->description('Pilih unit kerja terlebih dahulu')
                 ->descriptionIcon(Heroicon::OutlinedBuildingOffice2)
                 ->color('gray');
         }
@@ -74,6 +88,10 @@ trait HasUnitKerjaStat
     {
         if ($this->unitKerjaId !== null) {
             return [$this->unitKerjaId];
+        }
+
+        if ($this->satuUnit) {
+            return [];
         }
 
         $user = auth()->user();

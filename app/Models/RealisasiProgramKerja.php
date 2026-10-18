@@ -13,6 +13,7 @@ use App\Enums\EnumStatusRealisasi;
 use App\Enums\EnumStatusTahunKerja;
 use App\Enums\EnumTahapanRealisasi;
 use App\Enums\EnumUrgensiRealisasi;
+use App\Services\PaguUnitKerja;
 use App\Services\TransisiTahunKerja;
 use Database\Factories\RealisasiProgramKerjaFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -841,13 +842,18 @@ class RealisasiProgramKerja extends Model
      * Total penyesuaian anggaran seluruh realisasi milik satu unit kerja pada satu
      * tahun kerja: sisa yang dikembalikan menambah, kekurangan yang dilunasi
      * mengurangi anggaran yang bisa digunakan unit kerja tersebut.
+     *
+     * Bisa juga dijumlahkan untuk beberapa unit kerja sekaligus (array id), atau
+     * seluruh unit kerja bila diberi null.
+     *
+     * @param  int|array<int, int>|null  $unitKerjaId
      */
-    public static function totalPenyesuaianAnggaran(int $unitKerjaId, int $tahunKerjaId): float
+    public static function totalPenyesuaianAnggaran(int|array|null $unitKerjaId, int $tahunKerjaId): float
     {
         $dituntaskan = static::query()
             ->whereIn('status_penyelesaian_anggaran', EnumStatusPenyelesaianAnggaran::nilaiSelesai())
             ->whereHas('pengajuanProgramKerja', fn (Builder $query): Builder => $query
-                ->where('unit_kerja_id', $unitKerjaId)
+                ->when($unitKerjaId !== null, fn (Builder $unit): Builder => $unit->whereIn('unit_kerja_id', (array) $unitKerjaId))
                 ->whereHas('penawaranProgramKerja', fn (Builder $penawaran): Builder => $penawaran
                     ->where('tahun_kerja_id', $tahunKerjaId)));
 
@@ -1114,11 +1120,29 @@ class RealisasiProgramKerja extends Model
     }
 
     /**
+     * Total pengajuan yang diterima pada unit & tahun kerja realisasi ini melampaui
+     * pagunya, mis. setelah pimpinan menurunkan pagu. Selama itu realisasi baru unit
+     * kerja tersebut dikunci sampai alokasi pengajuannya disesuaikan.
+     */
+    public function paguUnitKerjaTerlampaui(): bool
+    {
+        $pengajuan = $this->pengajuanProgramKerja;
+
+        if ($pengajuan === null) {
+            return false;
+        }
+
+        return PaguUnitKerja::untukPengajuan($pengajuan)?->melebihi() ?? false;
+    }
+
+    /**
      * Realisasi ini boleh diajukan bila tahun kerjanya masih menerima pengajuannya,
-     * unit kerjanya tidak menunggak realisasi tahun sebelumnya (selama aturan itu
-     * diaktifkan di Pengaturan Sistem), dan kuota realisasi berjalannya belum habis. Perbaikan revisi hanya diuji pada syarat pertama:
-     * kuotanya sudah terpakai sejak pengajuan pertama, dan justru realisasi inilah
-     * tunggakan yang sedang dituntaskan.
+     * total pengajuan yang diterima unit kerjanya tidak melampaui pagu, unit kerjanya
+     * tidak menunggak realisasi tahun sebelumnya (selama aturan itu diaktifkan di
+     * Pengaturan Sistem), dan kuota realisasi berjalannya belum habis. Perbaikan
+     * revisi hanya diuji pada syarat pertama: kuotanya sudah terpakai sejak pengajuan
+     * pertama, anggarannya sudah diputuskan, dan justru realisasi inilah tunggakan
+     * yang sedang dituntaskan.
      */
     public function dapatDiajukan(): bool
     {
@@ -1134,6 +1158,10 @@ class RealisasiProgramKerja extends Model
 
         if ($this->melanjutkanAlurBerjalan()) {
             return true;
+        }
+
+        if ($this->paguUnitKerjaTerlampaui()) {
+            return false;
         }
 
         if (Setting::blokirTunggakanTahunLalu() && static::tunggakanTahunLampau($unitKerjaId)->whereKeyNot($this->getKey())->exists()) {

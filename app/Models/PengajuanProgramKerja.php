@@ -2,7 +2,10 @@
 
 namespace App\Models;
 
+use App\Enums\EnumStatusPagu;
 use App\Enums\EnumStatusPengajuan;
+use App\Enums\EnumStatusRealisasi;
+use App\Services\PaguUnitKerja;
 use Database\Factories\PengajuanProgramKerjaFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -39,6 +42,7 @@ class PengajuanProgramKerja extends Model
         'unit_kerja_id',
         'user_id',
         'alokasi_anggaran',
+        'aktifitas',
         'deskripsi_kegiatan',
         'estimasi_mulai',
         'estimasi_selesai',
@@ -174,12 +178,56 @@ class PengajuanProgramKerja extends Model
     }
 
     /**
+     * Pengajuan yang baru diajukan dan belum diputuskan verifikator masih boleh ditarik
+     * kembali oleh pengajunya ke tahap draf.
+     */
+    public function dapatDikembalikanKeDraf(): bool
+    {
+        return $this->status === EnumStatusPengajuan::Diajukan;
+    }
+
+    /**
+     * Menarik kembali pengajuan yang baru diajukan ke tahap draf agar bisa diperbaiki
+     * sebelum diverifikasi, sekaligus mencatatnya pada riwayat. Mengembalikan false
+     * bila pengajuan sudah tidak berstatus diajukan, mis. keburu diverifikasi.
+     */
+    public function kembalikanKeDraf(?int $userId): bool
+    {
+        $this->refresh();
+
+        if (! $this->dapatDikembalikanKeDraf()) {
+            return false;
+        }
+
+        $this->update(['status' => EnumStatusPengajuan::Draft]);
+
+        $aktor = ($userId !== null ? User::find($userId)?->name : null) ?? 'Sistem';
+        $program = $this->penawaranProgramKerja?->name ?? 'program kerja';
+        $waktu = Carbon::now()->locale('id');
+        $waktuTeks = $waktu->translatedFormat('d F Y').' pukul '.$waktu->format('H.i');
+
+        $this->logs()->create([
+            'user_id' => $userId,
+            'status' => EnumStatusPengajuan::Draft,
+            'description' => "{$aktor} mengembalikan pengajuan program kerja \"{$program}\" ke tahap draf pada {$waktuTeks}.",
+            'properties' => [
+                'program_kerja' => $program,
+                'unit_kerja' => $this->unitKerja?->name,
+                'aktor' => $aktor,
+            ],
+        ]);
+
+        return true;
+    }
+
+    /**
      * Label manusiawi untuk tiap kolom yang perubahannya dicatat pada log.
      *
      * @var array<string, string>
      */
     private const LABEL_PERUBAHAN = [
         'alokasi_anggaran' => 'alokasi anggaran',
+        'aktifitas' => 'aktivitas',
         'deskripsi_kegiatan' => 'deskripsi kegiatan',
         'estimasi_mulai' => 'estimasi mulai',
         'estimasi_selesai' => 'estimasi selesai',
@@ -254,6 +302,42 @@ class PengajuanProgramKerja extends Model
         $terakhir = array_pop($frasa);
 
         return implode(', ', $frasa).' dan '.$terakhir;
+    }
+
+    /**
+     * Anggaran pengajuan ini yang sudah dipakai realisasi yang sedang atau sudah
+     * berjalan, dihitung sama seperti batas anggaran pada form realisasi. Draf, realisasi ditolak, dan yang dibatalkan tidak
+     * membebani anggaran. Menjadi batas bawah saat alokasinya diubah.
+     */
+    public function anggaranTerpakaiRealisasi(): float
+    {
+        return (float) $this->realisasiProgramKerjas()
+            ->whereNotIn('status', [
+                EnumStatusRealisasi::Draft->value,
+                EnumStatusRealisasi::Ditolak->value,
+                EnumStatusRealisasi::Dibatalkan->value,
+            ])
+            ->sum('anggaran_digunakan');
+    }
+
+    /**
+     * Kedudukan pengajuan ini terhadap pagu unit kerjanya. Null bila pengajuan
+     * ditolak atau belum terhubung ke unit & tahun kerja.
+     */
+    public function statusPagu(): ?EnumStatusPagu
+    {
+        return PaguUnitKerja::untukPengajuan($this)?->statusUntuk($this);
+    }
+
+    /**
+     * Alokasi pengajuan yang sudah diterima masih boleh diubah selama tahun kerjanya
+     * membuka fase perencanaan, mis. untuk menyesuaikan plotting anggaran setelah
+     * pimpinan mengubah pagu.
+     */
+    public function alokasiDapatDiubah(): bool
+    {
+        return $this->status === EnumStatusPengajuan::Diterima
+            && ($this->penawaranProgramKerja?->tahunKerja?->status?->bolehPerencanaan() ?? false);
     }
 
     /**

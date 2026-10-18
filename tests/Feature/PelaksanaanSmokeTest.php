@@ -85,12 +85,14 @@ class PelaksanaanSmokeTest extends TestCase
         Livewire::test(ListDaftarProgramKerjas::class)
             ->callAction(TestAction::make('ajukan')->table($penawaran), [
                 'alokasi_anggaran' => 15000000,
+                'aktifitas' => 'Workshop penulisan proposal',
                 'deskripsi_kegiatan' => 'Workshop 2 hari',
             ]);
 
         $this->assertDatabaseHas(PengajuanProgramKerja::class, [
             'penawaran_program_kerja_id' => $penawaran->id,
             'alokasi_anggaran' => 15000000,
+            'aktifitas' => 'Workshop penulisan proposal',
             'status' => EnumStatusPengajuan::Diajukan->value,
         ]);
     }
@@ -114,6 +116,7 @@ class PelaksanaanSmokeTest extends TestCase
         Livewire::test(ListDaftarProgramKerjas::class)
             ->callAction(TestAction::make('ajukan')->table($penawaran), [
                 'alokasi_anggaran' => 15000000,
+                'aktifitas' => 'Workshop penulisan proposal',
             ]);
 
         $this->assertDatabaseHas(PengajuanProgramKerja::class, [

@@ -309,9 +309,12 @@ class HakAksesRoleTest extends TestCase
 
         $this->actingAs($this->akun(EnumRole::Rektor));
 
+        // Akses seluruh unit: pilih dulu unit kerjanya agar datanya tampil.
         Livewire::test(ListDaftarProgramKerjas::class)
+            ->set('unitKerjaId', $penawaran->unit_kerja_id)
             ->assertActionHidden(TestAction::make('ajukan')->table($penawaran));
         Livewire::test(ListPengajuanProgramKerjas::class)
+            ->set('unitKerjaId', $penawaran->unit_kerja_id)
             ->assertActionHidden(TestAction::make('ajukan')->table($pengajuan));
 
         $this->actingAs($this->akun(EnumRole::PimpinanUnit, $penawaran->unitKerja));

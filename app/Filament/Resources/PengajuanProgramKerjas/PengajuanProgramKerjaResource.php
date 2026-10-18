@@ -103,9 +103,15 @@ class PengajuanProgramKerjaResource extends Resource
             && static::currentUserCan(static::getPermissionName('update'));
     }
 
+    /**
+     * Hanya pengajuan Draf, Revisi, dan Ditolak yang boleh dihapus. Pengajuan yang
+     * sedang diajukan harus ditarik dulu ke draf, dan yang sudah diterima telah
+     * menjadi dasar realisasi sehingga tidak boleh hilang.
+     */
     public static function canDelete(Model $record): bool
     {
-        return static::menerimaPerencanaan($record)
+        return in_array($record->status, [EnumStatusPengajuan::Draft, EnumStatusPengajuan::Revisi, EnumStatusPengajuan::Ditolak], true)
+            && static::menerimaPerencanaan($record)
             && static::currentUserCan(static::getPermissionName('delete'));
     }
 

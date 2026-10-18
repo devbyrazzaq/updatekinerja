@@ -68,7 +68,7 @@ class RealisasiWidgetTest extends TestCase
 
         $this->seedRealisasi($pengajuanDiterima, 2_000_000, EnumStatusRealisasi::Selesai);
 
-        Livewire::test(RealisasiProgramKerjaOverview::class, ['unitKerjaId' => null])
+        Livewire::test(RealisasiProgramKerjaOverview::class, ['unitKerjaId' => $this->unitA->id])
             ->assertOk()
             ->assertSee('80% dari anggaran yang diajukan')
             ->assertSee('25% dari anggaran disetujui')
@@ -81,7 +81,7 @@ class RealisasiWidgetTest extends TestCase
         $pengajuan = $this->seedPengajuan($this->unitA, 4_000_000, EnumStatusPengajuan::Diterima);
         $this->seedRealisasi($pengajuan, 5_000_000, EnumStatusRealisasi::VerifikasiLaporan);
 
-        Livewire::test(RealisasiProgramKerjaOverview::class, ['unitKerjaId' => null])
+        Livewire::test(RealisasiProgramKerjaOverview::class, ['unitKerjaId' => $this->unitA->id])
             ->assertOk()
             ->assertSee('125% dari anggaran disetujui')
             ->assertSee('25% melebihi anggaran disetujui');
@@ -97,7 +97,7 @@ class RealisasiWidgetTest extends TestCase
         // Belum dicairkan: tidak boleh ikut terhitung.
         $this->seedRealisasi($pengajuan, 9_000_000, EnumStatusRealisasi::Dijadwalkan);
 
-        $data = $this->dataGrafik(new PenggunaanAnggaranChart);
+        $data = $this->dataGrafik($this->grafikUntuk($this->unitA));
 
         $this->assertSame(
             ['Jan 2026', 'Feb 2026', 'Mar 2026', 'Apr 2026', 'Mei 2026', 'Jun 2026', 'Jul 2026', 'Agt 2026', 'Sep 2026', 'Okt 2026', 'Nov 2026', 'Des 2026'],
@@ -115,7 +115,7 @@ class RealisasiWidgetTest extends TestCase
 
         $this->seedRealisasi($pengajuan, 3_000_000, EnumStatusRealisasi::Selesai, Carbon::create(2025, 11, 20));
 
-        $data = $this->dataGrafik(new PenggunaanAnggaranChart);
+        $data = $this->dataGrafik($this->grafikUntuk($this->unitA));
 
         $this->assertSame('Nov 2025', $data['labels'][0]);
         $this->assertSame('Des 2026', end($data['labels']));
@@ -147,11 +147,35 @@ class RealisasiWidgetTest extends TestCase
         $pengajuan = $this->seedPengajuan($this->unitA, 10_000_000, EnumStatusPengajuan::Diterima);
         $this->seedRealisasi($pengajuan, 1_000_000, EnumStatusRealisasi::Dijadwalkan);
 
-        $this->assertSame([], $this->dataGrafik(new PenggunaanAnggaranChart));
+        $this->assertSame([], $this->dataGrafik($this->grafikUntuk($this->unitA)));
 
         Livewire::test(PenggunaanAnggaranChart::class)
             ->assertOk()
             ->assertSee('Penggunaan Anggaran');
+    }
+
+    /**
+     * Menu realisasi khusus satu unit kerja: tanpa unit terpilih, ringkasan dan
+     * grafik tidak merangkum apa pun.
+     */
+    public function test_ringkasan_dan_grafik_kosong_tanpa_unit_terpilih(): void
+    {
+        $pengajuan = $this->seedPengajuan($this->unitA, 8_000_000, EnumStatusPengajuan::Diterima);
+        $this->seedRealisasi($pengajuan, 2_000_000, EnumStatusRealisasi::Selesai, Carbon::create(2026, 2, 1));
+
+        Livewire::test(RealisasiProgramKerjaOverview::class, ['unitKerjaId' => null])
+            ->assertOk()
+            ->assertSee('Rp 0');
+
+        $this->assertSame([], $this->dataGrafik(new PenggunaanAnggaranChart));
+    }
+
+    private function grafikUntuk(UnitKerja $unitKerja): PenggunaanAnggaranChart
+    {
+        $widget = new PenggunaanAnggaranChart;
+        $widget->unitKerjaId = $unitKerja->id;
+
+        return $widget;
     }
 
     /**

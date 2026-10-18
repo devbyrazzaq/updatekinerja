@@ -8,6 +8,7 @@ use App\Filament\Resources\RealisasiProgramKerjas\RealisasiProgramKerjaResource;
 use App\Models\RealisasiProgramKerja;
 use App\Models\Setting;
 use App\Services\Notifikasi\NotifikasiVerifikasi;
+use App\Services\PaguUnitKerja;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Notifications\Notification;
@@ -111,11 +112,13 @@ class AjukanRealisasiAction extends Action
     /**
      * Sebab realisasi tidak bisa diajukan, dipisah agar unit kerja tahu persis apa
      * yang harus dibereskan: tahun kerjanya belum/tidak lagi menerima realisasi,
-     * ada tunggakan realisasi tahun sebelumnya, atau kuota berjalannya penuh.
+     * pengajuan yang diterima melampaui pagu, ada tunggakan realisasi tahun
+     * sebelumnya, atau kuota berjalannya penuh. Dipakai juga oleh form pembuatan
+     * realisasi yang langsung mengajukan.
      *
      * @return array{title: string, body: string}
      */
-    protected static function alasanPenolakan(RealisasiProgramKerja $record): array
+    public static function alasanPenolakan(RealisasiProgramKerja $record): array
     {
         $tahunKerja = $record->tahunKerja();
 
@@ -135,6 +138,17 @@ class AjukanRealisasiAction extends Action
                 'body' => $status === null
                     ? "{$nama} belum ditetapkan sebagai tahun kerja berjalan, sehingga anggarannya belum bisa direalisasikan."
                     : "{$nama} berstatus {$status}, sehingga tidak menerima pengajuan realisasi baru. Realisasi baru hanya bisa diajukan pada tahun kerja yang sedang berjalan.",
+            ];
+        }
+
+        if ($record->paguUnitKerjaTerlampaui()) {
+            $pagu = PaguUnitKerja::untukPengajuan($record->pengajuanProgramKerja);
+
+            return [
+                'title' => 'Pengajuan yang diterima melebihi pagu',
+                'body' => 'Total pengajuan yang diterima unit kerja ini '.PaguUnitKerja::rupiah($pagu->disetujui)
+                    .' melebihi pagu '.PaguUnitKerja::rupiah($pagu->batas()).' sebesar '.PaguUnitKerja::rupiah($pagu->kelebihan())
+                    .'. Sesuaikan alokasi anggaran pada menu Pengajuan Program Kerja atau minta pimpinan menyesuaikan pagu sebelum mengajukan realisasi.',
             ];
         }
 
@@ -183,6 +197,10 @@ class AjukanRealisasiAction extends Action
 
         $berjalan = RealisasiProgramKerja::berjalanUntukUnit($unitKerjaId)->whereKeyNot($record->getKey())->count();
         $keterangan = "Unit kerja ini sedang menjalankan {$berjalan} dari {$maksimal} realisasi yang diizinkan berjalan bersamaan.";
+
+        if ($record->paguUnitKerjaTerlampaui()) {
+            $keterangan .= ' Total pengajuan yang diterima unit kerja ini melebihi pagu, sehingga realisasi belum bisa diajukan sampai alokasinya disesuaikan.';
+        }
 
         $tunggakan = RealisasiProgramKerja::tunggakanTahunLampau($unitKerjaId)->whereKeyNot($record->getKey())->count();
 

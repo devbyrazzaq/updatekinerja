@@ -19,6 +19,7 @@ use App\Models\AcuanProgramKerja;
 use App\Models\Bidang;
 use App\Models\Kategori;
 use App\Models\KelompokAcuan;
+use App\Models\PaguAnggaran;
 use App\Models\Pemasukan;
 use App\Models\PenawaranProgramKerja;
 use App\Models\PengajuanProgramKerja;
@@ -313,6 +314,12 @@ class PengaturanSistemTest extends TestCase
             'name' => 'Kegiatan '.fake()->unique()->word(),
             'is_active' => true,
         ]);
+
+        // Pagu cukup longgar agar pengajuan yang diterima tidak mengunci realisasi.
+        PaguAnggaran::firstOrCreate(
+            ['tahun_kerja_id' => $tahunKerja->id, 'unit_kerja_id' => $unit->id],
+            ['amount' => 1_000_000_000],
+        );
 
         $pengajuan = PengajuanProgramKerja::create([
             'penawaran_program_kerja_id' => $penawaran->id,

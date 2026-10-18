@@ -10,6 +10,7 @@ use App\Models\PengajuanProgramKerja;
 use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\RichEditor;
+use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Page;
 use Filament\Tables\Columns\TextColumn;
@@ -22,14 +23,21 @@ class DaftarProgramKerjasTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->emptyStateHeading('Belum ada program kerja yang ditawarkan')
-            ->emptyStateDescription('Program kerja untuk tahun kerja aktif akan tampil di sini.')
-            ->emptyStateIcon('heroicon-o-rectangle-stack')
+            ->emptyStateHeading(fn (): string => static::menungguUnit($table)
+                ? 'Pilih unit kerja terlebih dahulu'
+                : 'Belum ada program kerja yang ditawarkan')
+            ->emptyStateDescription(fn (): string => static::menungguUnit($table)
+                ? 'Menu ini menampilkan program kerja satu unit kerja. Pilih unit kerja di atas untuk melihat datanya.'
+                : 'Program kerja untuk tahun kerja aktif akan tampil di sini.')
+            ->emptyStateIcon(fn (): string => static::menungguUnit($table)
+                ? 'heroicon-o-building-office-2'
+                : 'heroicon-o-rectangle-stack')
             ->modifyQueryUsing(function (Builder $query) use ($table): void {
-                $unitKerjaId = $table->getLivewire()->unitKerjaId ?? null;
+                $livewire = $table->getLivewire();
 
-                if ($unitKerjaId !== null) {
-                    $query->where('unit_kerja_id', $unitKerjaId);
+                // Daftar program kerja khusus satu unit kerja (lihat MenampilkanSatuUnitKerja).
+                if (method_exists($livewire, 'batasiKeUnitTampil')) {
+                    $livewire->batasiKeUnitTampil($query);
                 }
 
                 $query
@@ -93,6 +101,11 @@ class DaftarProgramKerjasTable
                 MoneyInput::make('alokasi_anggaran')
                     ->label('Pengajuan Anggaran')
                     ->required(),
+                Textarea::make('aktifitas')
+                    ->label('Aktivitas')
+                    ->required()
+                    ->rows(3)
+                    ->autosize(),
                 RichEditor::make('deskripsi_kegiatan')
                     ->label('Deskripsi Kegiatan')
                     ->toolbarButtons([
@@ -108,11 +121,22 @@ class DaftarProgramKerjasTable
                     'unit_kerja_id' => $record->unit_kerja_id,
                     'user_id' => auth()->id(),
                     'alokasi_anggaran' => $data['alokasi_anggaran'],
+                    'aktifitas' => $data['aktifitas'],
                     'deskripsi_kegiatan' => $data['deskripsi_kegiatan'] ?? null,
                     'status' => EnumStatusPengajuan::Diajukan,
                 ]);
 
                 Notification::make()->title('Program kerja berhasil diajukan')->success()->send();
             });
+    }
+
+    /**
+     * Halaman pemanggil belum menentukan unit kerja yang ditampilkan.
+     */
+    protected static function menungguUnit(Table $table): bool
+    {
+        $livewire = $table->getLivewire();
+
+        return method_exists($livewire, 'menungguPilihanUnit') && $livewire->menungguPilihanUnit();
     }
 }

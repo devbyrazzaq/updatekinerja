@@ -25,14 +25,21 @@ class RealisasiProgramKerjasTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->emptyStateHeading('Belum ada realisasi program kerja')
-            ->emptyStateDescription('Buat realisasi dari pengajuan yang telah diterima.')
-            ->emptyStateIcon('heroicon-o-clipboard-document-check')
+            ->emptyStateHeading(fn (): string => static::menungguUnit($table)
+                ? 'Pilih unit kerja terlebih dahulu'
+                : 'Belum ada realisasi program kerja')
+            ->emptyStateDescription(fn (): string => static::menungguUnit($table)
+                ? 'Menu ini menampilkan realisasi program kerja satu unit kerja. Pilih unit kerja di atas untuk melihat datanya.'
+                : 'Buat realisasi dari pengajuan yang telah diterima.')
+            ->emptyStateIcon(fn (): string => static::menungguUnit($table)
+                ? 'heroicon-o-building-office-2'
+                : 'heroicon-o-clipboard-document-check')
             ->modifyQueryUsing(function (Builder $query) use ($table): void {
-                $unitKerjaId = $table->getLivewire()->unitKerjaId ?? null;
+                $livewire = $table->getLivewire();
 
-                if ($unitKerjaId !== null) {
-                    $query->whereHas('pengajuanProgramKerja', fn (Builder $q): Builder => $q->where('unit_kerja_id', $unitKerjaId));
+                // Realisasi khusus satu unit kerja (lihat MenampilkanSatuUnitKerja).
+                if (method_exists($livewire, 'batasiKeUnitTampil')) {
+                    $livewire->batasiKeUnitTampil($query, 'pengajuanProgramKerja');
                 }
             })
             ->columns([
@@ -179,5 +186,15 @@ class RealisasiProgramKerjasTable
     protected static function placeholderAnggaran(RealisasiProgramKerja $record, string $bawaan): string
     {
         return $record->adalahTanpaAnggaran() ? 'Tanpa anggaran' : $bawaan;
+    }
+
+    /**
+     * Halaman pemanggil belum menentukan unit kerja yang ditampilkan.
+     */
+    protected static function menungguUnit(Table $table): bool
+    {
+        $livewire = $table->getLivewire();
+
+        return method_exists($livewire, 'menungguPilihanUnit') && $livewire->menungguPilihanUnit();
     }
 }

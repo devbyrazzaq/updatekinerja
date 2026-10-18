@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\PengajuanProgramKerjas\Schemas;
 
+use App\Enums\EnumStatusPagu;
 use App\Enums\EnumStatusPengajuan;
 use App\Models\PaguAnggaran;
 use App\Models\PenawaranProgramKerja;
@@ -54,6 +55,14 @@ class PengajuanProgramKerjaInfolist
                                             ->color('gray')
                                             ->alignEnd()
                                             ->columnSpanFull(),
+                                        TextEntry::make('status_pagu')
+                                            ->hiddenLabel()
+                                            ->badge()
+                                            ->state(fn (PengajuanProgramKerja $record): ?EnumStatusPagu => $record->statusPagu())
+                                            ->helperText(fn (PengajuanProgramKerja $record): ?string => $record->statusPagu()?->getDescription())
+                                            ->visible(fn (PengajuanProgramKerja $record): bool => $record->statusPagu() !== null)
+                                            ->alignEnd()
+                                            ->columnSpanFull(),
                                     ]),
                                 Section::make('Informasi Pengajuan')
                                     ->columns(2)
@@ -63,6 +72,7 @@ class PengajuanProgramKerjaInfolist
                                     ->schema([
                                         TextEntry::make('penawaranProgramKerja.name')->label('Program Kerja'),
                                         TextEntry::make('status')->label('Status')->badge(),
+                                        TextEntry::make('aktifitas')->label('Aktivitas')->placeholder('-')->columnSpanFull(),
                                         TextEntry::make('unitKerja.name')->label('Unit Kerja'),
                                         TextEntry::make('alokasi_anggaran')->label('Pengajuan Anggaran')->money('IDR'),
                                         TextEntry::make('estimasi_mulai')->label('Estimasi Mulai')->dateTime('d F Y H:i')->placeholder('-'),

@@ -10,15 +10,14 @@ use App\Enums\EnumSumberReferensiProgramKerja;
 use App\Exports\PetunjukKolomExport;
 use App\Exports\ReferensiProgramKerjaExport;
 use App\Filament\Actions\CatatCapaianProgramKerjaAction;
-use App\Models\PaguAnggaran;
 use App\Models\PenawaranProgramKerja;
 use App\Models\PengajuanProgramKerja;
 use App\Models\RealisasiProgramKerja;
 use App\Models\UnitKerja;
 use App\Services\KodeReferensiProgramKerja;
+use App\Services\PaguUnitKerja;
 use Closure;
 use DateTimeInterface;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -342,9 +341,9 @@ class CapaianProgramKerjasImport extends Import
 
     /**
      * Kalimat penanda bahwa alokasi unit kerja melampaui pagunya, atau null bila masih
-     * di dalam pagu. Sisa pagu dihitung sama seperti form pengajuan: pagu unit kerja
-     * dikurangi seluruh alokasi pengajuan yang tidak ditolak, ditambah penyesuaian dari
-     * selisih anggaran yang sudah dituntaskan.
+     * di dalam pagu. Pelampauan dihitung sama seperti penguncian realisasi: pagu unit
+     * kerja ditambah penyesuaian dari selisih anggaran yang sudah dituntaskan,
+     * dibandingkan dengan seluruh alokasi pengajuan yang diterima.
      */
     protected function pelampauanPagu(PengajuanProgramKerja $pengajuan, float $tambahan): ?string
     {
@@ -355,24 +354,15 @@ class CapaianProgramKerjasImport extends Import
             return null;
         }
 
-        $pagu = (float) (PaguAnggaran::query()
-            ->where('tahun_kerja_id', $tahunKerjaId)
-            ->where('unit_kerja_id', $unitKerjaId)
-            ->value('amount') ?? 0);
-
-        $dialokasikan = (float) PengajuanProgramKerja::query()
-            ->where('status', '!=', EnumStatusPengajuan::Ditolak->value)
-            ->where('unit_kerja_id', $unitKerjaId)
-            ->whereHas('penawaranProgramKerja', fn (Builder $query): Builder => $query
-                ->where('tahun_kerja_id', $tahunKerjaId))
-            ->whereKeyNot($pengajuan->getKey())
-            ->sum('alokasi_anggaran');
+        $paguUnit = PaguUnitKerja::hitung($unitKerjaId, $tahunKerjaId);
+        $pagu = $paguUnit->pagu;
+        $penyesuaian = $paguUnit->penyesuaian;
 
         // Pengajuan yang sedang disesuaikan dihitung terpisah karena nilainya di
         // database belum tentu tersimpan saat pemeriksaan ini berjalan.
-        $dialokasikan += (float) $pengajuan->alokasi_anggaran;
+        $dialokasikan = PaguUnitKerja::totalDisetujui($unitKerjaId, $tahunKerjaId, $pengajuan->getKey())
+            + (float) $pengajuan->alokasi_anggaran;
 
-        $penyesuaian = RealisasiProgramKerja::totalPenyesuaianAnggaran($unitKerjaId, $tahunKerjaId);
         $pelampauan = $dialokasikan - ($pagu + $penyesuaian);
 
         if ($pelampauan <= 0) {

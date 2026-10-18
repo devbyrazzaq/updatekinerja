@@ -11,12 +11,14 @@ use App\Models\PenawaranProgramKerja;
 use App\Models\PengajuanProgramKerja;
 use App\Models\RealisasiProgramKerja;
 use App\Services\KonteksProgramKerja;
+use App\Services\PaguUnitKerja;
 use App\Services\UnitKerjaAktif;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\RepeatableEntry\TableColumn;
 use Filament\Infolists\Components\TextEntry;
@@ -65,13 +67,13 @@ class PengajuanProgramKerjaForm
 
     /**
      * Ringkasan anggaran unit kerja pada tahun kerja aktif: total pagu, dana yang
-     * sudah dialokasikan, dan sisanya. Tampil penuh di atas dan selalu terlihat,
+     * sudah disetujui, dan sisanya. Tampil penuh di atas dan selalu terlihat,
      * mengikuti unit kerja yang dipilih di form.
      */
     protected static function ringkasanAnggaranSection(): Section
     {
         return Section::make('Ringkasan Anggaran')
-            ->description('Pagu unit kerja pada tahun kerja aktif dibandingkan dengan dana yang sudah dialokasikan.')
+            ->description('Pagu unit kerja pada tahun kerja aktif dibandingkan dengan pengajuan yang sudah disetujui.')
             ->headerActions([
                 static::rincianAlokasiAction(),
             ])
@@ -83,13 +85,16 @@ class PengajuanProgramKerjaForm
                     ->state(fn (Get $get): string => static::nominalDenganPersen(static::totalAnggaran($get), static::totalAnggaran($get)))
                     ->size(TextSize::Large)
                     ->weight(FontWeight::Bold)
-                    ->helperText('Pagu anggaran unit kerja pada tahun kerja aktif.'),
+                    ->helperText(fn (Get $get): string => static::totalAnggaran($get) <= 0
+                        ? 'Pagu unit kerja pada tahun kerja ini belum ditetapkan. Pengajuan tetap bisa dibuat.'
+                        : 'Pagu anggaran unit kerja pada tahun kerja aktif.')
+                    ->color(fn (Get $get): ?string => static::totalAnggaran($get) <= 0 ? 'warning' : null),
                 TextEntry::make('dana_dialokasikan')
-                    ->label('Sudah Dialokasikan')
+                    ->label('Sudah Disetujui')
                     ->state(fn (Get $get): string => static::nominalDenganPersen(static::danaDialokasikan($get), static::totalAnggaran($get)))
                     ->size(TextSize::Large)
                     ->weight(FontWeight::Bold)
-                    ->helperText('Total seluruh pengajuan (selain ditolak) pada unit & tahun kerja ini.')
+                    ->helperText('Total pengajuan yang sudah diterima pada unit & tahun kerja ini.')
                     ->color('warning'),
                 TextEntry::make('sisa_anggaran')
                     ->label('Sisa Anggaran')
@@ -107,7 +112,7 @@ class PengajuanProgramKerjaForm
     protected static function formSection(EnumStatusTahunKerja $slot): Section
     {
         return Section::make('Informasi Pengajuan')
-            ->description('Pilih unit kerja lebih dulu, lalu program kerja yang diajukan. Isi nominal pengajuan tidak melebihi sisa anggaran. Estimasi waktu bersifat opsional, deskripsi kegiatan wajib diisi.')
+            ->description('Pilih unit kerja lebih dulu, lalu program kerja yang diajukan. Nominal pengajuan boleh melebihi sisa anggaran, tetapi realisasi tidak bisa diajukan selama total pengajuan yang diterima melebihi pagu. Estimasi waktu bersifat opsional, aktivitas dan deskripsi kegiatan wajib diisi.')
             ->columnSpan(1)
             ->schema([
                 Select::make('unit_kerja_id')
@@ -172,14 +177,7 @@ class PengajuanProgramKerjaForm
                 MoneyInput::make('alokasi_anggaran')
                     ->label('Pengajuan Anggaran')
                     ->required()
-                    ->helperText(fn (Get $get, ?PengajuanProgramKerja $record): string => 'Maksimal sesuai sisa anggaran: '.static::rupiah(static::sisaUntukValidasi($get, $record)).'.')
-                    ->rule(static fn (Get $get, ?PengajuanProgramKerja $record): Closure => static function (string $attribute, mixed $value, Closure $fail) use ($get, $record): void {
-                        $sisa = static::sisaUntukValidasi($get, $record);
-
-                        if ((float) $value > $sisa) {
-                            $fail('Pengajuan anggaran melebihi sisa anggaran unit kerja (tersisa '.static::rupiah($sisa).').');
-                        }
-                    })
+                    ->helperText(fn (Get $get, ?PengajuanProgramKerja $record): string => 'Sisa anggaran saat ini: '.static::rupiah(static::sisaUntukPengajuan($get, $record)).'. Nominal di atasnya tetap bisa diajukan.')
                     ->columnSpanFull(),
                 Grid::make(2)
                     ->schema([
@@ -198,6 +196,13 @@ class PengajuanProgramKerjaForm
                             ])
                             ->columnSpan(1),
                     ])
+                    ->columnSpanFull(),
+                Textarea::make('aktifitas')
+                    ->label('Aktivitas')
+                    ->required()
+                    ->rows(3)
+                    ->autosize()
+                    ->helperText('Aktivitas yang akan dilaksanakan pada pengajuan ini. Wajib diisi.')
                     ->columnSpanFull(),
                 RichEditor::make('deskripsi_kegiatan')
                     ->label('Deskripsi Kegiatan')
@@ -350,6 +355,7 @@ class PengajuanProgramKerjaForm
                     TextEntry::make('status')->label('Status')->badge(),
                     TextEntry::make('estimasi_mulai')->label('Estimasi Mulai')->dateTime('d F Y H:i')->placeholder('-'),
                     TextEntry::make('estimasi_selesai')->label('Estimasi Selesai')->dateTime('d F Y H:i')->placeholder('-'),
+                    TextEntry::make('aktifitas')->label('Aktivitas')->placeholder('-')->columnSpanFull(),
                     TextEntry::make('deskripsi_kegiatan')->label('Deskripsi Kegiatan')->html()->placeholder('-')->columnSpanFull(),
                     TextEntry::make('catatan_verifikasi')->label('Catatan Verifikasi')->html()->placeholder('-')->columnSpanFull(),
                     TextEntry::make('created_at')->label('Dibuat')->dateTime('d F Y H:i'),
@@ -374,7 +380,7 @@ class PengajuanProgramKerjaForm
             ->schema(fn (Get $get): array => [
                 TextEntry::make('rincian_info')
                     ->hiddenLabel()
-                    ->state('Daftar pengajuan (selain ditolak) pada unit & tahun kerja ini yang membentuk dana teralokasi.')
+                    ->state('Daftar pengajuan (selain ditolak) pada unit & tahun kerja ini. Hanya pengajuan berstatus Diterima yang dihitung sebagai dana disetujui.')
                     ->columnSpanFull(),
                 RepeatableEntry::make('rincian_alokasi')
                     ->hiddenLabel()
@@ -557,9 +563,9 @@ class PengajuanProgramKerjaForm
     }
 
     /**
-     * Dana yang sudah dialokasikan: jumlah alokasi seluruh pengajuan pada unit &
-     * tahun kerja yang sama, dalam status apa pun kecuali ditolak. Saat menyunting,
-     * pengajuan yang sedang diedit dikecualikan lewat $excludeId.
+     * Dana yang sudah disetujui: jumlah alokasi pengajuan yang diterima pada unit &
+     * tahun kerja yang sama. Pengajuan yang belum diputuskan belum membebani pagu.
+     * Saat menyunting, pengajuan yang sedang diedit dikecualikan lewat $excludeId.
      */
     protected static function danaDialokasikan(Get $get, ?int $excludeId = null): float
     {
@@ -570,13 +576,7 @@ class PengajuanProgramKerjaForm
             return 0.0;
         }
 
-        return (float) PengajuanProgramKerja::query()
-            ->where('status', '!=', EnumStatusPengajuan::Ditolak->value)
-            ->where('unit_kerja_id', $unitKerjaId)
-            ->whereHas('penawaranProgramKerja', fn (Builder $query): Builder => $query
-                ->where('tahun_kerja_id', $tahunKerjaId))
-            ->when($excludeId !== null, fn (Builder $query): Builder => $query->whereKeyNot($excludeId))
-            ->sum('alokasi_anggaran');
+        return PaguUnitKerja::totalDisetujui($unitKerjaId, $tahunKerjaId, $excludeId);
     }
 
     /**
@@ -602,11 +602,12 @@ class PengajuanProgramKerjaForm
     }
 
     /**
-     * Sisa anggaran yang boleh dipakai pengajuan ini: total pagu dikurangi alokasi
-     * pengajuan lain (pengajuan yang sedang diedit tidak ikut dihitung), ditambah
+     * Sisa anggaran bagi pengajuan ini: total pagu dikurangi alokasi pengajuan lain
+     * yang sudah diterima (pengajuan yang sedang diedit tidak ikut dihitung), ditambah
      * penyesuaian dari laporan realisasi yang selisih anggarannya sudah dituntaskan.
+     * Hanya sebagai informasi — pengajuan boleh melampauinya.
      */
-    protected static function sisaUntukValidasi(Get $get, ?PengajuanProgramKerja $record): float
+    protected static function sisaUntukPengajuan(Get $get, ?PengajuanProgramKerja $record): float
     {
         return static::totalAnggaran($get) - static::danaDialokasikan($get, $record?->getKey()) + static::penyesuaianRealisasi($get);
     }

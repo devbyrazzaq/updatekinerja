@@ -98,19 +98,21 @@ trait HasVerificationTableFilters
      * penyaring rentang waktu (mis. waktu pencatatan dan periode pelaksanaan) wajib
      * memberi `$name` berbeda pada yang kedua — kalau tidak, yang belakangan menimpa
      * yang lebih dulu.
+     *
+     * @param  bool  $native  Pakai pemilih tanggal bawaan peramban alih-alih kalender Filament.
      */
-    protected static function waktuPengajuanFilter(string $column = 'created_at', string $label = 'Waktu Pengajuan', string $name = 'waktu_pengajuan'): Filter
+    protected static function waktuPengajuanFilter(string $column = 'created_at', string $label = 'Waktu Pengajuan', string $name = 'waktu_pengajuan', bool $native = false): Filter
     {
         return Filter::make($name)
             ->label($label)
             ->schema([
                 DatePicker::make('dari')
                     ->label('Dari Tanggal')
-                    ->native(false)
+                    ->native($native)
                     ->maxDate(fn (Get $get): mixed => $get('sampai')),
                 DatePicker::make('sampai')
                     ->label('Sampai Dengan')
-                    ->native(false)
+                    ->native($native)
                     ->minDate(fn (Get $get): mixed => $get('dari')),
             ])
             ->query(fn (Builder $query, array $data): Builder => $query

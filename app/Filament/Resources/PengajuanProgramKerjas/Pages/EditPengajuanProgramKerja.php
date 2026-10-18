@@ -21,6 +21,7 @@ class EditPengajuanProgramKerja extends EditRecord
      */
     protected array $kolomTerlacak = [
         'alokasi_anggaran',
+        'aktifitas',
         'deskripsi_kegiatan',
         'estimasi_mulai',
         'estimasi_selesai',

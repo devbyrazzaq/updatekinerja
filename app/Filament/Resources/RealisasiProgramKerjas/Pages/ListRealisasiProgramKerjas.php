@@ -6,17 +6,14 @@ use App\Exports\RealisasiProgramKerjasExport;
 use App\Filament\Actions\AuthorizedCreateAction;
 use App\Filament\Actions\ExcelExportAction;
 use App\Filament\Actions\PdfReportAction;
+use App\Filament\Resources\Concerns\MenampilkanSatuUnitKerja;
 use App\Filament\Resources\RealisasiProgramKerjas\RealisasiProgramKerjaResource;
 use App\Filament\Resources\RealisasiProgramKerjas\Widgets\PenggunaanAnggaranChart;
 use App\Filament\Resources\RealisasiProgramKerjas\Widgets\RealisasiProgramKerjaOverview;
-use App\Models\UnitKerja;
-use App\Services\PermissionRegistrar;
 use Filament\Actions\ActionGroup;
-use Filament\Forms\Components\Select;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\RenderHook;
-use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\View\PanelsRenderHook;
@@ -24,13 +21,9 @@ use Illuminate\Contracts\Support\Htmlable;
 
 class ListRealisasiProgramKerjas extends ListRecords
 {
-    protected static string $resource = RealisasiProgramKerjaResource::class;
+    use MenampilkanSatuUnitKerja;
 
-    /**
-     * Unit kerja yang dipilih untuk penyaringan tampilan. Null berarti seluruh unit
-     * yang boleh diakses ditampilkan.
-     */
-    public ?int $unitKerjaId = null;
+    protected static string $resource = RealisasiProgramKerjaResource::class;
 
     /**
      * @return array<string, string>
@@ -47,7 +40,7 @@ class ListRealisasiProgramKerjas extends ListRecords
 
     public function getSubheading(): string|Htmlable|null
     {
-        return 'Berikut adalah daftar Realisasi Program Kerja yang tersedia dalam sistem.';
+        return $this->subjudulSatuUnit('Realisasi program kerja', 'realisasi program kerja');
     }
 
     /**
@@ -72,19 +65,7 @@ class ListRealisasiProgramKerjas extends ListRecords
     {
         return $schema
             ->components([
-                Section::make('Tampilkan Data')
-                    ->description('Pilih unit kerja untuk menyaring data yang tampil. Kosongkan untuk menampilkan seluruh unit.')
-                    ->icon(Heroicon::OutlinedFunnel)
-                    ->collapsible()
-                    ->schema([
-                        Select::make('unitKerjaId')
-                            ->label('Unit Kerja')
-                            ->placeholder('Semua Unit Kerja')
-                            ->options($this->unitKerjaOptions())
-                            ->searchable()
-                            ->native(false)
-                            ->live(),
-                    ]),
+                $this->penyaringSatuUnitSection('realisasi program kerja', 'Monitoring Realisasi'),
                 RenderHook::make(PanelsRenderHook::RESOURCE_PAGES_LIST_RECORDS_TABLE_BEFORE),
                 EmbeddedTable::make(),
                 RenderHook::make(PanelsRenderHook::RESOURCE_PAGES_LIST_RECORDS_TABLE_AFTER),
@@ -108,26 +89,13 @@ class ListRealisasiProgramKerjas extends ListRecords
     public function getWidgetData(): array
     {
         return [
-            'unitKerjaId' => $this->unitKerjaId,
+            'unitKerjaId' => $this->unitKerjaTampilId(),
             'permissionLingkup' => static::getResource()::getPermissionName('view_any'),
         ];
     }
 
-    /**
-     * Unit kerja yang boleh dipilih pengguna, mengikuti scope data yang dimiliki.
-     *
-     * @return array<int, string>
-     */
-    protected function unitKerjaOptions(): array
+    protected function permissionLingkupUnit(): string
     {
-        $query = UnitKerja::query()->where('is_active', true)->orderBy('name');
-
-        $user = auth()->user();
-
-        if ($user !== null && ! $user->canViewAllUnitData(static::getResource()::getPermissionName('view_any'))) {
-            $query->whereIn('id', PermissionRegistrar::permittedUnitIds($user)->all());
-        }
-
-        return $query->pluck('name', 'id')->all();
+        return static::getResource()::getPermissionName('view_any');
     }
 }

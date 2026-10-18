@@ -4,7 +4,6 @@ namespace App\Filament\Resources\RealisasiProgramKerjas\Widgets;
 
 use App\Models\RealisasiProgramKerja;
 use App\Services\KonteksProgramKerja;
-use App\Services\PermissionRegistrar;
 use Filament\Support\RawJs;
 use Filament\Widgets\ChartWidget;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,7 +24,7 @@ use Livewire\Attributes\Reactive;
 class PenggunaanAnggaranChart extends ChartWidget
 {
     /**
-     * Unit kerja terpilih dari halaman induk. Null berarti semua unit yang boleh diakses.
+     * Unit kerja yang ditampilkan halaman induk. Null berarti belum ada unit yang dipilih.
      */
     #[Reactive]
     public ?int $unitKerjaId = null;
@@ -192,22 +191,13 @@ class PenggunaanAnggaranChart extends ChartWidget
     }
 
     /**
-     * Id unit kerja yang menjadi dasar perhitungan. Null berarti seluruh unit.
+     * Id unit kerja yang menjadi dasar perhitungan. Menu realisasi khusus satu unit
+     * kerja (lihat MenampilkanSatuUnitKerja), jadi tanpa unit hasilnya kosong.
      *
      * @return array<int, int>|null
      */
     protected function scopedUnitIds(): ?array
     {
-        if ($this->unitKerjaId !== null) {
-            return [$this->unitKerjaId];
-        }
-
-        $user = auth()->user();
-
-        if ($user === null || $user->canViewAllUnitData($this->permissionLingkup)) {
-            return null;
-        }
-
-        return PermissionRegistrar::permittedUnitIds($user)->all();
+        return $this->unitKerjaId !== null ? [$this->unitKerjaId] : [];
     }
 }

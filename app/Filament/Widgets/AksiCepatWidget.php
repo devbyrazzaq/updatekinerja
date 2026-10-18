@@ -4,6 +4,7 @@ namespace App\Filament\Widgets;
 
 use App\Enums\EnumStatusPengajuan;
 use App\Enums\EnumStatusRealisasi;
+use App\Filament\Actions\AjukanRealisasiAction;
 use App\Filament\Actions\CatatCapaianProgramKerjaAction;
 use App\Filament\Pages\MonitoringProgramKerja;
 use App\Filament\Resources\Pemasukans\PemasukanResource;
@@ -122,7 +123,7 @@ class AksiCepatWidget extends Widget implements HasActions, HasSchemas
                 if (! $realisasi->dapatDiajukan()) {
                     Notification::make()
                         ->title('Realisasi disimpan sebagai draf')
-                        ->body('Kuota realisasi berjalan unit kerja sudah penuh, sehingga realisasi belum dapat diajukan. Selesaikan realisasi yang sedang berjalan terlebih dahulu.')
+                        ->body(AjukanRealisasiAction::alasanPenolakan($realisasi)['body'])
                         ->warning()
                         ->send();
 

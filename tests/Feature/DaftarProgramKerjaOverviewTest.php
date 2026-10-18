@@ -72,11 +72,16 @@ class DaftarProgramKerjaOverviewTest extends TestCase
         ]);
     }
 
-    public function test_table_shows_unit_kerja_column_and_all_units_by_default(): void
+    /**
+     * Daftar Program Kerja khusus satu unit: pengguna berakses seluruh unit memilih
+     * unit lebih dulu sebelum datanya tampil.
+     */
+    public function test_table_waits_for_unit_selection_for_privileged_user(): void
     {
         Livewire::test(ListDaftarProgramKerjas::class)
             ->assertCanRenderTableColumn('unitKerja.name')
-            ->assertCanSeeTableRecords([$this->penawaranA, $this->penawaranB]);
+            ->assertSee('Pilih unit kerja terlebih dahulu')
+            ->assertCanNotSeeTableRecords([$this->penawaranA, $this->penawaranB]);
     }
 
     public function test_select_filters_table_to_chosen_unit(): void
@@ -126,18 +131,18 @@ class DaftarProgramKerjaOverviewTest extends TestCase
             ->assertSee('Rp 5.000.000');
     }
 
-    public function test_page_defaults_the_filter_to_the_first_permitted_unit(): void
+    public function test_unit_user_sees_own_unit_without_filter(): void
     {
         $this->actingAs(User::factory()->create(['unit_kerja_id' => $this->unitB->id]));
 
         Livewire::test(ListDaftarProgramKerjas::class)
-            ->assertSet('unitKerjaId', $this->unitB->id)
+            ->assertDontSee('Tampilkan Data')
             ->assertCanSeeTableRecords([$this->penawaranB])
             ->assertCanNotSeeTableRecords([$this->penawaranA]);
     }
 
     /**
-     * Pengguna yang berwenang atas seluruh data tetap memulai dari gabungan unit.
+     * Pengguna yang berwenang atas seluruh data memulai tanpa unit terpilih.
      */
     public function test_page_keeps_all_units_for_privileged_user(): void
     {
@@ -150,7 +155,9 @@ class DaftarProgramKerjaOverviewTest extends TestCase
      */
     public function test_page_renders_filter_then_overview_then_table(): void
     {
-        $html = Livewire::test(ListDaftarProgramKerjas::class)->html();
+        $html = Livewire::test(ListDaftarProgramKerjas::class)
+            ->set('unitKerjaId', $this->unitA->id)
+            ->html();
 
         $penyaring = strpos($html, 'Tampilkan Data');
         $ringkasan = strpos($html, 'wire:name="'.DaftarProgramKerjaOverview::class.'"');

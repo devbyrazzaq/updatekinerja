@@ -4,6 +4,8 @@ namespace App\Filament\Resources\PengajuanProgramKerjas\Pages;
 
 use App\Enums\EnumStatusPengajuan;
 use App\Filament\Actions\AuthorizedEditAction;
+use App\Filament\Actions\KembalikanPengajuanKeDrafAction;
+use App\Filament\Actions\UbahAlokasiPengajuanAction;
 use App\Filament\Resources\PengajuanProgramKerjas\PengajuanProgramKerjaResource;
 use App\Filament\Resources\RealisasiProgramKerjas\RealisasiProgramKerjaResource;
 use App\Models\PengajuanProgramKerja;
@@ -40,7 +42,9 @@ class ViewPengajuanProgramKerja extends ViewRecord
         return [
             $this->getAjukanAction(),
             $this->getAjukanKembaliAction(),
+            KembalikanPengajuanKeDrafAction::make(),
             $this->getAjukanRealisasiAction(),
+            UbahAlokasiPengajuanAction::make(),
             AuthorizedEditAction::make()
                 ->label('Masuk ke Edit Mode')
                 ->icon('heroicon-o-pencil-square'),
@@ -103,7 +107,7 @@ class ViewPengajuanProgramKerja extends ViewRecord
             ->color('primary')
             ->requiresConfirmation()
             ->modalHeading('Ajukan Pengajuan')
-            ->modalDescription('Pengajuan akan diteruskan untuk verifikasi dan tidak dapat diubah statusnya kembali menjadi draf.')
+            ->modalDescription('Pengajuan akan diteruskan untuk verifikasi. Selama belum diverifikasi, pengajuan masih dapat dikembalikan ke draf.')
             ->modalSubmitActionLabel('Ya, Ajukan')
             ->visible(fn (PengajuanProgramKerja $record): bool => static::getResource()::currentUserCanAbility('update')
                 && $record->status === EnumStatusPengajuan::Draft)

@@ -2,7 +2,7 @@
 
 namespace App\Filament\Resources\DaftarProgramKerjas\Pages;
 
-use App\Filament\Resources\Concerns\HasUnitKerjaPageFilter;
+use App\Filament\Resources\Concerns\MenampilkanSatuUnitKerja;
 use App\Filament\Resources\DaftarProgramKerjas\DaftarProgramKerjaResource;
 use App\Filament\Resources\DaftarProgramKerjas\Widgets\DaftarProgramKerjaOverview;
 use Filament\Resources\Pages\ListRecords;
@@ -14,16 +14,9 @@ use Illuminate\Contracts\Support\Htmlable;
 
 class ListDaftarProgramKerjas extends ListRecords
 {
-    use HasUnitKerjaPageFilter;
+    use MenampilkanSatuUnitKerja;
 
     protected static string $resource = DaftarProgramKerjaResource::class;
-
-    public function mount(): void
-    {
-        parent::mount();
-
-        $this->unitKerjaId ??= $this->unitKerjaBawaan();
-    }
 
     /**
      * @return array<string, string>
@@ -52,13 +45,30 @@ class ListDaftarProgramKerjas extends ListRecords
     {
         return $schema
             ->components([
-                $this->penyaringUnitKerjaSection(),
+                $this->penyaringSatuUnitSection('program kerja'),
                 ...$this->getWidgetsSchemaComponents($this->ringkasanWidgets()),
                 $this->getTabsContentComponent(),
                 RenderHook::make(PanelsRenderHook::RESOURCE_PAGES_LIST_RECORDS_TABLE_BEFORE),
                 EmbeddedTable::make(),
                 RenderHook::make(PanelsRenderHook::RESOURCE_PAGES_LIST_RECORDS_TABLE_AFTER),
             ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function getWidgetData(): array
+    {
+        return [
+            'unitKerjaId' => $this->unitKerjaTampilId(),
+            'satuUnit' => true,
+            'permissionLingkup' => $this->permissionLingkupUnit(),
+        ];
+    }
+
+    protected function permissionLingkupUnit(): string
+    {
+        return static::getResource()::getPermissionName('view_any');
     }
 
     /**

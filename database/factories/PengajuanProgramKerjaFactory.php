@@ -26,6 +26,7 @@ class PengajuanProgramKerjaFactory extends Factory
             'unit_kerja_id' => UnitKerja::factory(),
             'user_id' => User::factory(),
             'alokasi_anggaran' => fake()->numberBetween(1_000_000, 50_000_000),
+            'aktifitas' => fake()->sentence(),
             'deskripsi_kegiatan' => fake()->sentence(),
             'status' => EnumStatusPengajuan::Draft,
         ];

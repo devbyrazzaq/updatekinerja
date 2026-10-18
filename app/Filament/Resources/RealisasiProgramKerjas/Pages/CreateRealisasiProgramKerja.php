@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\RealisasiProgramKerjas\Pages;
 
 use App\Enums\EnumStatusRealisasi;
+use App\Filament\Actions\AjukanRealisasiAction;
 use App\Filament\Resources\RealisasiProgramKerjas\RealisasiProgramKerjaResource;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -53,7 +54,7 @@ class CreateRealisasiProgramKerja extends CreateRecord
 
             Notification::make()
                 ->title('Realisasi disimpan sebagai draf')
-                ->body('Kuota realisasi berjalan unit kerja sudah penuh, sehingga realisasi belum dapat diajukan. Selesaikan realisasi yang sedang berjalan terlebih dahulu.')
+                ->body(AjukanRealisasiAction::alasanPenolakan($this->record)['body'])
                 ->warning()
                 ->send();
 

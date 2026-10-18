@@ -10,6 +10,7 @@ use App\Filament\Resources\RealisasiProgramKerjas\Pages\ListRealisasiProgramKerj
 use App\Filament\Resources\RealisasiProgramKerjas\RealisasiProgramKerjaResource;
 use App\Models\Bidang;
 use App\Models\Kategori;
+use App\Models\PaguAnggaran;
 use App\Models\PenawaranProgramKerja;
 use App\Models\PengajuanProgramKerja;
 use App\Models\Periode;
@@ -268,6 +269,12 @@ class RealisasiTahunPerencanaanTest extends TestCase
             'name' => 'Kegiatan '.fake()->unique()->word(),
             'is_active' => true,
         ]);
+
+        // Pagu cukup longgar agar pengajuan yang diterima tidak mengunci realisasi.
+        PaguAnggaran::firstOrCreate(
+            ['tahun_kerja_id' => $tahunKerja->id, 'unit_kerja_id' => $this->unit->id],
+            ['amount' => 1_000_000_000],
+        );
 
         return PengajuanProgramKerja::create([
             'penawaran_program_kerja_id' => $penawaran->id,

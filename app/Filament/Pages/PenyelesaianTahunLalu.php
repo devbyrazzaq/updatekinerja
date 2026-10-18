@@ -13,7 +13,7 @@ use App\Filament\Actions\TandaiDicairkanAction;
 use App\Filament\Actions\TolakRealisasiAction;
 use App\Filament\Actions\TuntaskanSelisihAnggaranAction;
 use App\Filament\Pages\Concerns\HasPageAuthorization;
-use App\Filament\Resources\Concerns\HasVerificationTableFilters;
+use App\Filament\Resources\Concerns\MenampilkanSatuUnitKerja;
 use App\Filament\Resources\RealisasiProgramKerjas\Schemas\RealisasiProgramKerjaInfolist;
 use App\Filament\Resources\VerifikasiLaporanLampaus\VerifikasiLaporanLampauResource;
 use App\Models\RealisasiProgramKerja;
@@ -58,8 +58,8 @@ use UnitEnum;
 class PenyelesaianTahunLalu extends Page implements HasTable
 {
     use HasPageAuthorization;
-    use HasVerificationTableFilters;
     use InteractsWithTable;
+    use MenampilkanSatuUnitKerja;
 
     protected string $view = 'filament.pages.penyelesaian-tahun-lalu';
 
@@ -120,7 +120,11 @@ class PenyelesaianTahunLalu extends Page implements HasTable
             return 'Tidak ada tahun kerja yang sedang ditutup. Seluruh pekerjaan berjalan lewat menu Pelaksanaan dan Verifikasi seperti biasa.';
         }
 
-        return 'Realisasi '.$tahunKerja->pluck('name')->implode(', ').' yang belum tuntas. '
+        if ($this->menungguPilihanUnit()) {
+            return $this->subjudulSatuUnit('', 'tunggakan realisasi tahun lalu');
+        }
+
+        return 'Realisasi '.$tahunKerja->pluck('name')->implode(', ').' '.$this->namaUnitTampil().' yang belum tuntas. '
             .'Selesaikan seluruh baris di bawah agar tahun kerja tersebut dapat dikunci dari Pengaturan Program Kerja. '
             .'Data ini sudah tidak muncul di menu Pelaksanaan maupun Verifikasi agar tidak tercampur tahun kerja yang sedang berjalan.';
     }
@@ -128,11 +132,20 @@ class PenyelesaianTahunLalu extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn (): Builder => static::tunggakan())
+            ->query(fn (): Builder => tap(
+                static::tunggakan(),
+                fn (Builder $query) => $this->batasiKeUnitTampil($query, 'pengajuanProgramKerja'),
+            ))
             ->defaultSort('created_at')
-            ->emptyStateHeading('Tidak ada tunggakan tahun lalu')
-            ->emptyStateDescription('Seluruh realisasi tahun kerja yang ditutup sudah tuntas, sehingga tahun tersebut siap dikunci.')
-            ->emptyStateIcon('heroicon-o-check-badge')
+            ->emptyStateHeading(fn (): string => $this->menungguPilihanUnit()
+                ? 'Pilih unit kerja terlebih dahulu'
+                : 'Tidak ada tunggakan tahun lalu')
+            ->emptyStateDescription(fn (): string => $this->menungguPilihanUnit()
+                ? 'Halaman ini menampilkan tunggakan satu unit kerja. Pilih unit kerja di atas untuk melihat datanya.'
+                : 'Seluruh realisasi unit kerja ini pada tahun kerja yang ditutup sudah tuntas.')
+            ->emptyStateIcon(fn (): string => $this->menungguPilihanUnit()
+                ? 'heroicon-o-building-office-2'
+                : 'heroicon-o-check-badge')
             ->columns([
                 TextColumn::make('pengajuanProgramKerja.penawaranProgramKerja.tahunKerja.name')
                     ->label('Tahun Kerja')
@@ -185,7 +198,6 @@ class PenyelesaianTahunLalu extends Page implements HasTable
                 SelectFilter::make('status')
                     ->label('Status')
                     ->options(EnumStatusRealisasi::class),
-                static::unitKerjaFilter('pengajuanProgramKerja'),
             ])
             ->recordActions([
                 // Tahap unit kerja.
@@ -217,6 +229,21 @@ class PenyelesaianTahunLalu extends Page implements HasTable
                         ->path('laporan_path'),
                 ]),
             ]);
+    }
+
+    /**
+     * Panel "Tampilkan Data", hanya untuk pengguna berakses seluruh unit.
+     */
+    public function penyaring(Schema $schema): Schema
+    {
+        return $schema->components([
+            $this->penyaringSatuUnitSection('tunggakan realisasi tahun lalu'),
+        ]);
+    }
+
+    protected function permissionLingkupUnit(): string
+    {
+        return static::getPagePermission();
     }
 
     /**

@@ -5,8 +5,14 @@ namespace Tests\Feature;
 use App\Enums\EnumStatusPengajuan;
 use App\Enums\EnumStatusTahunKerja;
 use App\Filament\Resources\PengajuanProgramKerjas\Pages\CreatePengajuanProgramKerja;
+use App\Filament\Resources\PengajuanProgramKerjas\Pages\EditPengajuanProgramKerja;
+use App\Filament\Resources\PengajuanProgramKerjas\Pages\ListPengajuanProgramKerjas;
 use App\Filament\Resources\PengajuanProgramKerjas\Pages\ViewPengajuanProgramKerja;
+use App\Filament\Resources\PengajuanProgramKerjas\PengajuanProgramKerjaResource;
 use App\Filament\Resources\PerencanaanPengajuanProgramKerjas\Pages\CreatePerencanaanPengajuanProgramKerja;
+use App\Filament\Resources\VerifikasiPengajuans\Pages\ListVerifikasiPengajuans;
+use App\Filament\Resources\VerifikasiPengajuans\Pages\ViewVerifikasiPengajuan;
+use App\Filament\Resources\VerifikasiPengajuans\Widgets\VerifikasiPengajuanOverview;
 use App\Models\Bidang;
 use App\Models\Kategori;
 use App\Models\PaguAnggaran;
@@ -17,6 +23,7 @@ use App\Models\Program;
 use App\Models\TahunKerja;
 use App\Models\UnitKerja;
 use App\Models\User;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -81,7 +88,7 @@ class PengajuanProgramKerjaFormTest extends TestCase
 
         $penawaran = $this->seedPenawaran();
 
-        // Dana dialokasikan mengabaikan pengajuan ditolak: 2jt (diterima) + 1jt (draf) = 3jt.
+        // Hanya pengajuan diterima yang membebani pagu: 2jt. Draf dan ditolak diabaikan.
         foreach ([
             [2_000_000, EnumStatusPengajuan::Diterima],
             [1_000_000, EnumStatusPengajuan::Draft],
@@ -99,8 +106,8 @@ class PengajuanProgramKerjaFormTest extends TestCase
         Livewire::test(CreatePengajuanProgramKerja::class)
             ->assertSee('Ringkasan Anggaran')
             ->assertSee('Rp 10.000.000') // total anggaran (pagu)
-            ->assertSee('Rp 3.000.000')  // dana dialokasikan (tanpa yang ditolak)
-            ->assertSee('Rp 7.000.000'); // sisa anggaran
+            ->assertSee('Rp 2.000.000')  // dana disetujui (hanya yang diterima)
+            ->assertSee('Rp 8.000.000'); // sisa anggaran
     }
 
     public function test_detail_program_kerja_tampil_setelah_memilih(): void
@@ -168,6 +175,7 @@ class PengajuanProgramKerjaFormTest extends TestCase
                 'unit_kerja_id' => $this->unit->id,
                 'penawaran_program_kerja_id' => $penawaranUnitIni->id,
                 'alokasi_anggaran' => 1_000_000,
+                'aktifitas' => 'Penyusunan proposal riset.',
                 'deskripsi_kegiatan' => '<p>Rencana kegiatan.</p>',
             ])
             ->call('create')
@@ -189,6 +197,7 @@ class PengajuanProgramKerjaFormTest extends TestCase
                 'penawaran_program_kerja_id' => $penawaran->id,
                 'unit_kerja_id' => $this->unit->id,
                 'alokasi_anggaran' => 1_000_000,
+                'aktifitas' => 'Penyusunan proposal riset.',
                 'deskripsi_kegiatan' => '<p>Rencana kegiatan.</p>',
                 'estimasi_mulai' => '2026-08-01 09:00:00',
                 'estimasi_selesai' => '2026-08-02 17:00:00',
@@ -217,6 +226,7 @@ class PengajuanProgramKerjaFormTest extends TestCase
             'unit_kerja_id' => $this->unit->id,
             'penawaran_program_kerja_id' => $penawaran->id,
             'alokasi_anggaran' => 1_000_000,
+            'aktifitas' => 'Penyusunan proposal riset.',
             'deskripsi_kegiatan' => '<p>Rencana kegiatan.</p>',
         ];
 
@@ -277,6 +287,7 @@ class PengajuanProgramKerjaFormTest extends TestCase
                 'unit_kerja_id' => $this->unit->id,
                 'penawaran_program_kerja_id' => $penawaran->id,
                 'alokasi_anggaran' => 1_000_000,
+                'aktifitas' => 'Penyusunan proposal riset.',
                 'deskripsi_kegiatan' => '<p>Rencana kegiatan.</p>',
             ])
             ->call('create')
@@ -303,6 +314,7 @@ class PengajuanProgramKerjaFormTest extends TestCase
                 'unit_kerja_id' => $this->unit->id,
                 'penawaran_program_kerja_id' => $penawaran->id,
                 'alokasi_anggaran' => 1_000_000,
+                'aktifitas' => 'Penyusunan proposal riset.',
                 'deskripsi_kegiatan' => '<p>Rencana kegiatan.</p>',
             ])
             ->call('createAsDraft')
@@ -314,7 +326,11 @@ class PengajuanProgramKerjaFormTest extends TestCase
         ]);
     }
 
-    public function test_alokasi_melebihi_sisa_anggaran_ditolak(): void
+    /**
+     * Pengajuan hanyalah usulan, sehingga nominalnya boleh melampaui sisa pagu.
+     * Pagu baru mengikat saat realisasi diajukan.
+     */
+    public function test_alokasi_melebihi_sisa_anggaran_tetap_bisa_diajukan(): void
     {
         PaguAnggaran::create([
             'tahun_kerja_id' => $this->tahunKerja->id,
@@ -331,25 +347,45 @@ class PengajuanProgramKerjaFormTest extends TestCase
             'status' => EnumStatusPengajuan::Diterima->value,
         ]);
 
-        // Sisa anggaran = 10jt - 4jt = 6jt. Pengajuan 7jt harus gagal, 6jt harus lolos.
+        // Sisa anggaran = 10jt - 4jt = 6jt, tetapi pengajuan 7jt tetap tersimpan.
         Livewire::test(CreatePengajuanProgramKerja::class)
             ->fillForm([
                 'penawaran_program_kerja_id' => $penawaran->id,
                 'unit_kerja_id' => $this->unit->id,
                 'alokasi_anggaran' => 7_000_000,
+                'aktifitas' => 'Penyusunan proposal riset.',
+                'deskripsi_kegiatan' => '<p>Rencana kegiatan.</p>',
             ])
+            ->assertSee('Sisa anggaran saat ini: Rp 6.000.000')
             ->call('create')
-            ->assertHasFormErrors(['alokasi_anggaran']);
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas(PengajuanProgramKerja::class, [
+            'penawaran_program_kerja_id' => $penawaran->id,
+            'alokasi_anggaran' => 7_000_000,
+        ]);
+    }
+
+    public function test_pengajuan_tetap_bisa_dibuat_saat_pagu_belum_ditetapkan(): void
+    {
+        $penawaran = $this->seedPenawaran();
 
         Livewire::test(CreatePengajuanProgramKerja::class)
+            ->assertSee('Pagu unit kerja pada tahun kerja ini belum ditetapkan.')
             ->fillForm([
                 'penawaran_program_kerja_id' => $penawaran->id,
                 'unit_kerja_id' => $this->unit->id,
-                'alokasi_anggaran' => 6_000_000,
+                'alokasi_anggaran' => 3_000_000,
+                'aktifitas' => 'Penyusunan proposal riset.',
                 'deskripsi_kegiatan' => '<p>Rencana kegiatan.</p>',
             ])
             ->call('create')
             ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas(PengajuanProgramKerja::class, [
+            'penawaran_program_kerja_id' => $penawaran->id,
+            'alokasi_anggaran' => 3_000_000,
+        ]);
     }
 
     /**
@@ -391,21 +427,21 @@ class PengajuanProgramKerjaFormTest extends TestCase
             'is_active' => true,
         ]);
 
-        // 6jt melebihi pagu 2027 (5jt) walau masih jauh di bawah pagu 2026 (100jt).
+        // Sisa anggaran yang ditampilkan mengikuti pagu 2027 (5jt), bukan pagu 2026 (100jt).
         Livewire::test(CreatePerencanaanPengajuanProgramKerja::class)
             ->fillForm([
                 'penawaran_program_kerja_id' => $penawaranPerencanaan->id,
                 'unit_kerja_id' => $this->unit->id,
-                'alokasi_anggaran' => 6_000_000,
             ])
-            ->call('create')
-            ->assertHasFormErrors(['alokasi_anggaran']);
+            ->assertSee('Sisa anggaran saat ini: Rp 5.000.000')
+            ->assertDontSee('Rp 100.000.000');
 
         Livewire::test(CreatePerencanaanPengajuanProgramKerja::class)
             ->fillForm([
                 'penawaran_program_kerja_id' => $penawaranPerencanaan->id,
                 'unit_kerja_id' => $this->unit->id,
                 'alokasi_anggaran' => 5_000_000,
+                'aktifitas' => 'Penyusunan proposal riset.',
                 'deskripsi_kegiatan' => '<p>Rencana kegiatan 2027.</p>',
             ])
             ->call('create')
@@ -432,6 +468,7 @@ class PengajuanProgramKerjaFormTest extends TestCase
                 'unit_kerja_id' => $this->unit->id,
                 'penawaran_program_kerja_id' => $penawaran->id,
                 'alokasi_anggaran' => 1_000_000,
+                'aktifitas' => 'Penyusunan proposal riset.',
                 'deskripsi_kegiatan' => '<p>Rencana kegiatan.</p>',
             ])
             ->call('create')
@@ -538,5 +575,357 @@ class PengajuanProgramKerjaFormTest extends TestCase
         Livewire::test(ViewPengajuanProgramKerja::class, ['record' => $pengajuan->getRouteKey()])
             ->assertOk()
             ->assertSee('Tahapan Pengajuan');
+    }
+
+    public function test_aktivitas_wajib_diisi(): void
+    {
+        PaguAnggaran::create([
+            'tahun_kerja_id' => $this->tahunKerja->id,
+            'unit_kerja_id' => $this->unit->id,
+            'amount' => 10_000_000,
+        ]);
+
+        $penawaran = $this->seedPenawaran();
+
+        Livewire::test(CreatePengajuanProgramKerja::class)
+            ->fillForm([
+                'unit_kerja_id' => $this->unit->id,
+                'penawaran_program_kerja_id' => $penawaran->id,
+                'alokasi_anggaran' => 1_000_000,
+                'aktifitas' => null,
+                'deskripsi_kegiatan' => '<p>Rencana kegiatan.</p>',
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['aktifitas' => 'required']);
+    }
+
+    public function test_aktivitas_tersimpan_dan_tampil_pada_daftar_dan_detail(): void
+    {
+        PaguAnggaran::create([
+            'tahun_kerja_id' => $this->tahunKerja->id,
+            'unit_kerja_id' => $this->unit->id,
+            'amount' => 10_000_000,
+        ]);
+
+        $penawaran = $this->seedPenawaran();
+
+        Livewire::test(CreatePengajuanProgramKerja::class)
+            ->fillForm([
+                'unit_kerja_id' => $this->unit->id,
+                'penawaran_program_kerja_id' => $penawaran->id,
+                'alokasi_anggaran' => 1_000_000,
+                'aktifitas' => 'Seminar hasil riset dosen',
+                'deskripsi_kegiatan' => '<p>Rencana kegiatan.</p>',
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $pengajuan = PengajuanProgramKerja::firstOrFail();
+
+        $this->assertSame('Seminar hasil riset dosen', $pengajuan->aktifitas);
+
+        Livewire::test(ListPengajuanProgramKerjas::class)
+            ->assertCanSeeTableRecords([$pengajuan])
+            ->assertTableColumnStateSet('aktifitas', 'Seminar hasil riset dosen', $pengajuan)
+            ->searchTable('Seminar hasil')
+            ->assertCanSeeTableRecords([$pengajuan]);
+
+        Livewire::test(ViewPengajuanProgramKerja::class, ['record' => $pengajuan->getRouteKey()])
+            ->assertSee('Aktivitas')
+            ->assertSee('Seminar hasil riset dosen');
+
+        Livewire::test(ListVerifikasiPengajuans::class)
+            ->assertCanSeeTableRecords([$pengajuan])
+            ->assertTableColumnStateSet('aktifitas', 'Seminar hasil riset dosen', $pengajuan);
+
+        Livewire::test(ViewVerifikasiPengajuan::class, ['record' => $pengajuan->getRouteKey()])
+            ->assertSee('Seminar hasil riset dosen');
+    }
+
+    public function test_perubahan_aktivitas_dicatat_pada_log(): void
+    {
+        PaguAnggaran::create([
+            'tahun_kerja_id' => $this->tahunKerja->id,
+            'unit_kerja_id' => $this->unit->id,
+            'amount' => 10_000_000,
+        ]);
+
+        $penawaran = $this->seedPenawaran();
+
+        $pengajuan = PengajuanProgramKerja::create([
+            'penawaran_program_kerja_id' => $penawaran->id,
+            'unit_kerja_id' => $this->unit->id,
+            'user_id' => auth()->id(),
+            'alokasi_anggaran' => 1_000_000,
+            'aktifitas' => 'Aktivitas lama',
+            'deskripsi_kegiatan' => '<p>Rencana kegiatan.</p>',
+            'status' => EnumStatusPengajuan::Draft->value,
+        ]);
+
+        Livewire::test(EditPengajuanProgramKerja::class, ['record' => $pengajuan->getRouteKey()])
+            ->fillForm(['aktifitas' => 'Aktivitas baru'])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame('Aktivitas baru', $pengajuan->refresh()->aktifitas);
+        $this->assertStringContainsString('aktivitas', $pengajuan->logs()->latest('id')->first()->description);
+    }
+
+    public function test_aksi_kembalikan_ke_draf_mengubah_diajukan_menjadi_draf(): void
+    {
+        $penawaran = $this->seedPenawaran();
+
+        $pengajuan = PengajuanProgramKerja::create([
+            'penawaran_program_kerja_id' => $penawaran->id,
+            'unit_kerja_id' => $this->unit->id,
+            'user_id' => auth()->id(),
+            'alokasi_anggaran' => 1_000_000,
+            'status' => EnumStatusPengajuan::Diajukan->value,
+        ]);
+
+        Livewire::test(ViewPengajuanProgramKerja::class, ['record' => $pengajuan->getRouteKey()])
+            ->assertActionVisible('kembalikanKeDraf')
+            ->callAction('kembalikanKeDraf')
+            ->assertHasNoActionErrors()
+            ->assertNotified('Pengajuan dikembalikan ke draf');
+
+        $this->assertEquals(EnumStatusPengajuan::Draft, $pengajuan->refresh()->status);
+
+        $log = $pengajuan->logs()->latest('id')->firstOrFail();
+
+        $this->assertEquals(EnumStatusPengajuan::Draft, $log->status);
+        $this->assertStringContainsString('mengembalikan pengajuan', $log->description);
+        $this->assertStringContainsString('Riset Unggulan', $log->description);
+    }
+
+    public function test_aksi_kembalikan_ke_draf_tersedia_pada_tabel(): void
+    {
+        $penawaran = $this->seedPenawaran();
+
+        $pengajuan = PengajuanProgramKerja::create([
+            'penawaran_program_kerja_id' => $penawaran->id,
+            'unit_kerja_id' => $this->unit->id,
+            'user_id' => auth()->id(),
+            'alokasi_anggaran' => 1_000_000,
+            'status' => EnumStatusPengajuan::Diajukan->value,
+        ]);
+
+        Livewire::test(ListPengajuanProgramKerjas::class)
+            ->assertActionVisible(TestAction::make('kembalikanKeDraf')->table($pengajuan))
+            ->callAction(TestAction::make('kembalikanKeDraf')->table($pengajuan))
+            ->assertNotified('Pengajuan dikembalikan ke draf');
+
+        $this->assertEquals(EnumStatusPengajuan::Draft, $pengajuan->refresh()->status);
+    }
+
+    public function test_aksi_kembalikan_ke_draf_tersembunyi_jika_bukan_diajukan(): void
+    {
+        $penawaran = $this->seedPenawaran();
+
+        foreach ([EnumStatusPengajuan::Draft, EnumStatusPengajuan::Revisi, EnumStatusPengajuan::Diterima, EnumStatusPengajuan::Ditolak] as $status) {
+            $pengajuan = PengajuanProgramKerja::create([
+                'penawaran_program_kerja_id' => $penawaran->id,
+                'unit_kerja_id' => $this->unit->id,
+                'user_id' => auth()->id(),
+                'alokasi_anggaran' => 1_000_000,
+                'status' => $status->value,
+            ]);
+
+            Livewire::test(ViewPengajuanProgramKerja::class, ['record' => $pengajuan->getRouteKey()])
+                ->assertActionHidden('kembalikanKeDraf');
+        }
+    }
+
+    public function test_kembalikan_ke_draf_gagal_jika_keburu_diverifikasi(): void
+    {
+        $penawaran = $this->seedPenawaran();
+
+        $pengajuan = PengajuanProgramKerja::create([
+            'penawaran_program_kerja_id' => $penawaran->id,
+            'unit_kerja_id' => $this->unit->id,
+            'user_id' => auth()->id(),
+            'alokasi_anggaran' => 1_000_000,
+            'status' => EnumStatusPengajuan::Diajukan->value,
+        ]);
+
+        // Verifikator menerima pengajuan sementara pengaju masih memegang data lama.
+        PengajuanProgramKerja::whereKey($pengajuan->id)->update(['status' => EnumStatusPengajuan::Diterima->value]);
+
+        $this->assertFalse($pengajuan->kembalikanKeDraf(auth()->id()));
+        $this->assertEquals(EnumStatusPengajuan::Diterima, $pengajuan->refresh()->status);
+        $this->assertSame(0, $pengajuan->logs()->count());
+    }
+
+    public function test_tabel_tanpa_kolom_tahun_kerja_unit_kerja_dan_status_pagu(): void
+    {
+        Livewire::test(ListPengajuanProgramKerjas::class)
+            ->assertTableColumnDoesNotExist('penawaranProgramKerja.tahunKerja.name')
+            ->assertTableColumnDoesNotExist('unitKerja.name')
+            ->assertTableColumnDoesNotExist('status_pagu')
+            ->assertTableColumnExists('penawaranProgramKerja.name')
+            ->assertTableFilterExists('penawaran_program_kerja_id');
+    }
+
+    public function test_filter_program_kerja_menyaring_pengajuan(): void
+    {
+        $riset = $this->seedPenawaran();
+        $pengabdian = PenawaranProgramKerja::create([
+            'tahun_kerja_id' => $this->tahunKerja->id,
+            'unit_kerja_id' => $this->unit->id,
+            'bidang_id' => $riset->bidang_id,
+            'kategori_id' => $riset->kategori_id,
+            'program_id' => $riset->program_id,
+            'name' => 'Pengabdian Desa',
+            'is_active' => true,
+        ]);
+
+        $pengajuanRiset = $this->buatPengajuan($riset, EnumStatusPengajuan::Draft);
+        $pengajuanPengabdian = $this->buatPengajuan($pengabdian, EnumStatusPengajuan::Draft);
+
+        Livewire::test(ListPengajuanProgramKerjas::class)
+            ->assertCanSeeTableRecords([$pengajuanRiset, $pengajuanPengabdian])
+            ->filterTable('penawaran_program_kerja_id', $pengabdian->id)
+            ->assertCanSeeTableRecords([$pengajuanPengabdian])
+            ->assertCanNotSeeTableRecords([$pengajuanRiset]);
+    }
+
+    public function test_hanya_pengajuan_draf_revisi_dan_ditolak_yang_bisa_dihapus(): void
+    {
+        $penawaran = $this->seedPenawaran();
+
+        $bisaDihapus = collect([EnumStatusPengajuan::Draft, EnumStatusPengajuan::Revisi, EnumStatusPengajuan::Ditolak])
+            ->map(fn (EnumStatusPengajuan $status): PengajuanProgramKerja => $this->buatPengajuan($penawaran, $status));
+        $tidakBisaDihapus = collect([EnumStatusPengajuan::Diajukan, EnumStatusPengajuan::Diterima])
+            ->map(fn (EnumStatusPengajuan $status): PengajuanProgramKerja => $this->buatPengajuan($penawaran, $status));
+
+        $list = Livewire::test(ListPengajuanProgramKerjas::class);
+
+        foreach ($bisaDihapus as $pengajuan) {
+            $list->assertActionVisible(TestAction::make('delete')->table($pengajuan));
+            $this->assertTrue(PengajuanProgramKerjaResource::canDelete($pengajuan));
+        }
+
+        foreach ($tidakBisaDihapus as $pengajuan) {
+            $list->assertActionHidden(TestAction::make('delete')->table($pengajuan));
+            $this->assertFalse(PengajuanProgramKerjaResource::canDelete($pengajuan));
+        }
+    }
+
+    public function test_hapus_massal_hanya_untuk_pengajuan_draf_revisi_dan_ditolak(): void
+    {
+        $penawaran = $this->seedPenawaran();
+
+        $bisaDihapus = collect([EnumStatusPengajuan::Draft, EnumStatusPengajuan::Revisi, EnumStatusPengajuan::Ditolak])
+            ->map(fn (EnumStatusPengajuan $status): PengajuanProgramKerja => $this->buatPengajuan($penawaran, $status));
+        $tidakBisaDihapus = collect([EnumStatusPengajuan::Diajukan, EnumStatusPengajuan::Diterima])
+            ->map(fn (EnumStatusPengajuan $status): PengajuanProgramKerja => $this->buatPengajuan($penawaran, $status));
+
+        $list = Livewire::test(ListPengajuanProgramKerjas::class);
+        $table = $list->instance()->getTable();
+
+        foreach ($bisaDihapus as $pengajuan) {
+            $this->assertTrue($table->isRecordSelectable($pengajuan));
+        }
+
+        foreach ($tidakBisaDihapus as $pengajuan) {
+            $this->assertFalse($table->isRecordSelectable($pengajuan));
+        }
+
+        $list
+            ->selectTableRecords([...$bisaDihapus, ...$tidakBisaDihapus])
+            ->callAction(TestAction::make('delete')->table()->bulk(), ['captcha_answer' => 3, 'captcha_count' => 3]);
+
+        $bisaDihapus->each(fn (PengajuanProgramKerja $pengajuan) => $this->assertModelMissing($pengajuan));
+        $tidakBisaDihapus->each(fn (PengajuanProgramKerja $pengajuan) => $this->assertModelExists($pengajuan));
+    }
+
+    public function test_verifikasi_pengajuan_menampilkan_konteks_dan_status_menunggu_verifikasi(): void
+    {
+        $pengajuan = $this->buatPengajuan($this->seedPenawaran(), EnumStatusPengajuan::Diajukan);
+
+        Livewire::test(ListVerifikasiPengajuans::class)
+            ->assertSeeLivewire(VerifikasiPengajuanOverview::class)
+            ->assertTableColumnDoesNotExist('penawaranProgramKerja.tahunKerja.name')
+            ->assertCanSeeTableRecords([$pengajuan])
+            ->assertTableColumnFormattedStateSet('status', 'Menunggu Verifikasi', $pengajuan);
+
+        Livewire::test(VerifikasiPengajuanOverview::class)
+            ->assertSee('Periode Aktif')
+            ->assertSee('Periode 2026')
+            ->assertSee('Tahun Kerja')
+            ->assertSee('TA 2026');
+    }
+
+    public function test_verifikasi_pengajuan_tanpa_filter_tahun_kerja_dan_tanggal_native(): void
+    {
+        $tabel = Livewire::test(ListVerifikasiPengajuans::class)->instance()->getTable();
+
+        $this->assertNull($tabel->getFilter('tahun_kerja_id'));
+
+        $isian = $tabel->getFilter('waktu_pengajuan')->getSchemaComponents();
+
+        $this->assertTrue(collect($isian)->every(fn ($komponen): bool => $komponen->isNative()));
+    }
+
+    public function test_verifikasi_massal_menyetujui_pengajuan_yang_menunggu(): void
+    {
+        $penawaran = $this->seedPenawaran();
+
+        $menungguA = $this->buatPengajuan($penawaran, EnumStatusPengajuan::Diajukan);
+        $menungguB = $this->buatPengajuan($penawaran, EnumStatusPengajuan::Diajukan);
+
+        Livewire::test(ListVerifikasiPengajuans::class)
+            ->selectTableRecords([$menungguA, $menungguB])
+            ->callAction(TestAction::make('verifikasiMassal')->table()->bulk(), ['hasil' => 'setuju'])
+            ->assertHasNoFormErrors()
+            ->assertNotified('2 pengajuan diverifikasi');
+
+        $this->assertSame(EnumStatusPengajuan::Diterima, $menungguA->refresh()->status);
+        $this->assertSame(EnumStatusPengajuan::Diterima, $menungguB->refresh()->status);
+        $this->assertSame(auth()->id(), $menungguA->verifikator_id);
+    }
+
+    public function test_verifikasi_massal_melewati_pengajuan_yang_sudah_diputuskan(): void
+    {
+        $penawaran = $this->seedPenawaran();
+
+        $menunggu = $this->buatPengajuan($penawaran, EnumStatusPengajuan::Diajukan);
+        $sudahDiterima = $this->buatPengajuan($penawaran, EnumStatusPengajuan::Diterima);
+
+        Livewire::test(ListVerifikasiPengajuans::class)
+            ->set('activeTab', null)
+            ->selectTableRecords([$menunggu, $sudahDiterima])
+            ->callAction(TestAction::make('verifikasiMassal')->table()->bulk(), [
+                'hasil' => 'tolak',
+                'catatan' => 'Tidak sesuai prioritas.',
+            ])
+            ->assertNotified('1 pengajuan diverifikasi');
+
+        $this->assertSame(EnumStatusPengajuan::Ditolak, $menunggu->refresh()->status);
+        $this->assertSame(EnumStatusPengajuan::Diterima, $sudahDiterima->refresh()->status);
+    }
+
+    public function test_verifikasi_massal_selain_setuju_wajib_catatan(): void
+    {
+        $pengajuan = $this->buatPengajuan($this->seedPenawaran(), EnumStatusPengajuan::Diajukan);
+
+        Livewire::test(ListVerifikasiPengajuans::class)
+            ->selectTableRecords([$pengajuan])
+            ->callAction(TestAction::make('verifikasiMassal')->table()->bulk(), ['hasil' => 'revisi'])
+            ->assertHasFormErrors(['catatan']);
+
+        $this->assertSame(EnumStatusPengajuan::Diajukan, $pengajuan->refresh()->status);
+    }
+
+    protected function buatPengajuan(PenawaranProgramKerja $penawaran, EnumStatusPengajuan $status): PengajuanProgramKerja
+    {
+        return PengajuanProgramKerja::create([
+            'penawaran_program_kerja_id' => $penawaran->id,
+            'unit_kerja_id' => $this->unit->id,
+            'user_id' => auth()->id(),
+            'alokasi_anggaran' => 1_000_000,
+            'aktifitas' => 'Pelaksanaan kegiatan.',
+            'status' => $status->value,
+        ]);
     }
 }
