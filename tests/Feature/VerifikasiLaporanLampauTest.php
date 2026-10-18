@@ -116,6 +116,31 @@ class VerifikasiLaporanLampauTest extends TestCase
         $this->assertSame('1', VerifikasiLaporanLampauResource::getNavigationBadge());
     }
 
+    public function test_seluruh_tahun_penutupan_tampil_sejumlah_badge_navigasi(): void
+    {
+        $lebihLama = TahunKerja::create([
+            'periode_id' => $this->lama->periode_id,
+            'name' => 'TA 2025',
+            'tahun' => 2025,
+            'start_datetime' => now()->subYear(),
+            'end_datetime' => now(),
+            'status' => EnumStatusTahunKerja::Penutupan,
+        ]);
+
+        $this->tutupTahunLama();
+
+        $laporan = [
+            $this->realisasi(EnumStatusRealisasi::VerifikasiLaporan),
+            $this->realisasi(EnumStatusRealisasi::VerifikasiLaporan, $lebihLama),
+        ];
+
+        Livewire::test(ListVerifikasiLaporanLampaus::class)
+            ->assertCanSeeTableRecords($laporan)
+            ->assertCountTableRecords(2);
+
+        $this->assertSame('2', VerifikasiLaporanLampauResource::getNavigationBadge());
+    }
+
     public function test_verifikator_menerima_laporan_lampau_hingga_tunggakan_tuntas(): void
     {
         $realisasi = $this->realisasi(EnumStatusRealisasi::MenungguLaporan);
