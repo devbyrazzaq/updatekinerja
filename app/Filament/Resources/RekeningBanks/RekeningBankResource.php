@@ -64,19 +64,23 @@ class RekeningBankResource extends Resource
 
     public static function canEdit(Model $record): bool
     {
-        return static::dapatDikelola($record) && static::currentUserCan(static::getPermissionName('update'));
+        return static::dapatDikelola($record, 'update') && static::currentUserCan(static::getPermissionName('update'));
     }
 
     public static function canDelete(Model $record): bool
     {
-        return static::dapatDikelola($record) && static::currentUserCan(static::getPermissionName('delete'));
+        return static::dapatDikelola($record, 'delete') && static::currentUserCan(static::getPermissionName('delete'));
     }
 
     /**
      * Pengguna berlingkup unit hanya boleh mengubah rekening milik unitnya sendiri;
      * rekening umum yang dipakai bersama menjadi wewenang pengguna berakses penuh.
+     *
+     * Akses seluruh unit dinilai dari permission ability-nya sendiri, bukan dari
+     * view_any: pengguna yang merangkap Biro Keuangan (melihat seluruh rekening) dan
+     * Pimpinan Unit (mengelola rekening unitnya) tetap hanya mengelola rekening unitnya.
      */
-    protected static function dapatDikelola(Model $record): bool
+    protected static function dapatDikelola(Model $record, string $ability): bool
     {
         $user = auth()->user();
 
@@ -84,7 +88,7 @@ class RekeningBankResource extends Resource
             return false;
         }
 
-        if ($user->canViewAllUnitData(static::getPermissionName('view_any'))) {
+        if ($user->canViewAllUnitData(static::getPermissionName($ability))) {
             return true;
         }
 

@@ -111,7 +111,7 @@ class RoleSeeder extends Seeder
      * beserta ability yang diberikan (`null` = seluruh permission menu tersebut).
      *
      * Datanya tetap dibatasi unit kerja: Rekening Bank hanya menampilkan rekening
-     * unitnya (plus rekening umum) dan hanya rekening unitnya yang bisa ditambah, diubah,
+     * unitnya dan hanya rekening unitnya yang bisa ditambah, diubah,
      * atau dihapus, sedangkan menu lainnya hanya menghitung unit yang boleh diakses.
      *
      * @var array<class-string, array<int, string>|null>
@@ -210,6 +210,9 @@ class RoleSeeder extends Seeder
                     JadwalPencairanResource::class,
                     BukuAnggaranKeseluruhan::class,
                 ]),
+                // Hanya melihat: seluruh rekening, termasuk rekening umum, karena role ini
+                // berakses seluruh unit.
+                ...ResourcePermissionRegistrar::permissionNamesForMenus([RekeningBankResource::class => ['view_any', 'view']]),
                 ...$this->menuPenuh(static::WIDGET_BIRO_KEUANGAN),
                 $seluruhUnit,
             ],

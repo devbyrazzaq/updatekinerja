@@ -232,21 +232,35 @@ class HakAksesRoleTest extends TestCase
         $this->actingAs($this->akun(EnumRole::SuperAdmin));
         $this->assertSame(3, RekeningBankResource::getEloquentQuery()->count());
 
-        Role::findByName(EnumRole::BiroKeuangan->value)->givePermissionTo(RekeningBankResource::getPermissionName('view_any'));
         $this->actingAs($this->akun(EnumRole::BiroKeuangan));
         $this->assertSame(3, RekeningBankResource::getEloquentQuery()->count());
     }
 
     /**
+     * Biro Keuangan membuka menu Rekening Bank untuk melihat seluruh rekening, tanpa
+     * hak menambah, mengubah, atau menghapus.
+     */
+    public function test_biro_keuangan_hanya_melihat_menu_rekening_bank(): void
+    {
+        $this->actingAs($this->akun(EnumRole::BiroKeuangan));
+
+        $this->assertTrue(RekeningBankResource::canViewAny());
+        $this->assertFalse(RekeningBankResource::canCreate());
+        $this->assertFalse(RekeningBankResource::canEdit(RekeningBank::factory()->create(['unit_kerja_id' => null])));
+    }
+
+    /**
      * Akses seluruh unit melekat pada role: pengguna yang merangkap Biro Keuangan dan
      * Pimpinan Unit melihat seluruh unit di menu keuangan, tetapi menu Pimpinan Unit
-     * (Pelaksanaan, Pemasukan, Rekening Bank) tetap dibatasi unitnya sendiri.
+     * (Pelaksanaan, Pemasukan) tetap dibatasi unitnya sendiri. Rekening Bank terlihat
+     * seluruhnya lewat Biro Keuangan, tetapi yang bisa dikelola hanya rekening unitnya.
      */
     public function test_akses_seluruh_unit_tidak_menular_ke_menu_role_berlingkup_unit(): void
     {
         [$unitA, $unitB] = UnitKerja::factory()->count(2)->create();
-        RekeningBank::factory()->create(['unit_kerja_id' => $unitA->id]);
-        RekeningBank::factory()->create(['unit_kerja_id' => $unitB->id]);
+        $rekeningUnitA = RekeningBank::factory()->create(['unit_kerja_id' => $unitA->id]);
+        $rekeningUnitB = RekeningBank::factory()->create(['unit_kerja_id' => $unitB->id]);
+        $rekeningUmum = RekeningBank::factory()->create(['unit_kerja_id' => null]);
 
         $rangkap = $this->akun(EnumRole::PimpinanUnit, $unitA);
         $rangkap->assignRole(EnumRole::BiroKeuangan->value);
@@ -255,7 +269,12 @@ class HakAksesRoleTest extends TestCase
         $this->assertFalse($rangkap->canViewAllUnitData(RealisasiProgramKerjaResource::getPermissionName('view_any')));
         $this->assertFalse($rangkap->canViewAllUnitData(PengajuanProgramKerjaResource::getPermissionName('view_any')));
         $this->assertFalse($rangkap->canViewAllUnitData(PemasukanResource::getPermissionName('view_any')));
-        $this->assertSame(1, RekeningBankResource::getEloquentQuery()->count());
+        $this->assertSame(3, RekeningBankResource::getEloquentQuery()->count());
+        $this->assertTrue(RekeningBankResource::canEdit($rekeningUnitA));
+        $this->assertTrue(RekeningBankResource::canDelete($rekeningUnitA));
+        $this->assertFalse(RekeningBankResource::canEdit($rekeningUnitB));
+        $this->assertFalse(RekeningBankResource::canDelete($rekeningUnitB));
+        $this->assertFalse(RekeningBankResource::canEdit($rekeningUmum));
         $this->assertSame(
             [$unitA->id],
             UnitKerjaAktif::batasiKueri(UnitKerja::query(), PengajuanProgramKerjaResource::getPermissionName('view_any'))->pluck('id')->all(),
