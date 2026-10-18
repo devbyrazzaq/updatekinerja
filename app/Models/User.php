@@ -147,12 +147,13 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, Restricts
     }
 
     /**
-     * Mengembalikan kata sandi ke kata sandi awal, lalu mengembalikan nilainya agar
-     * dapat disampaikan sekali kepada pemilik akun.
+     * Mengganti kata sandi dengan kata sandi yang ditentukan, atau ke kata sandi awal
+     * bila tidak ditentukan, lalu mengembalikan nilainya agar dapat disampaikan sekali
+     * kepada pemilik akun.
      */
-    public function resetKataSandi(): string
+    public function resetKataSandi(?string $kataSandi = null): string
     {
-        $kataSandi = static::kataSandiAwal($this->username, $this->birth_date);
+        $kataSandi ??= static::kataSandiAwal($this->username, $this->birth_date);
 
         $this->update(['password' => $kataSandi]);
 

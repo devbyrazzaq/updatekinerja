@@ -228,6 +228,61 @@ class AdministratorTest extends TestCase
         $this->assertTrue(Hash::check('adminsatu07', $this->admin->refresh()->password));
     }
 
+    public function test_reset_kata_sandi_ke_kata_sandi_yang_ditentukan_sendiri(): void
+    {
+        $this->admin->update(['password' => 'rahasia-lama']);
+
+        $this->jalankanAksiCaptcha(
+            Livewire::test(ListAdministrators::class),
+            TestAction::make('resetKataSandi')->table($this->admin),
+            [
+                'jenis_kata_sandi' => 'manual',
+                'kata_sandi' => 'sandiBaru123',
+                'kata_sandi_confirmation' => 'sandiBaru123',
+            ],
+        )
+            ->assertHasNoActionErrors()
+            ->assertNotified('Kata sandi berhasil di-reset');
+
+        $this->assertTrue(Hash::check('sandiBaru123', $this->admin->refresh()->password));
+    }
+
+    public function test_kata_sandi_manual_wajib_diisi_dan_diulang_sama(): void
+    {
+        $this->admin->update(['password' => 'rahasia-lama']);
+
+        $this->jalankanAksiCaptcha(
+            Livewire::test(ListAdministrators::class),
+            TestAction::make('resetKataSandi')->table($this->admin),
+            ['jenis_kata_sandi' => 'manual', 'kata_sandi' => null],
+        )
+            ->assertHasActionErrors(['kata_sandi' => 'required']);
+
+        $this->jalankanAksiCaptcha(
+            Livewire::test(ListAdministrators::class),
+            TestAction::make('resetKataSandi')->table($this->admin),
+            [
+                'jenis_kata_sandi' => 'manual',
+                'kata_sandi' => 'sandiBaru123',
+                'kata_sandi_confirmation' => 'sandiLain123',
+            ],
+        )
+            ->assertHasActionErrors(['kata_sandi_confirmation' => 'same']);
+
+        $this->jalankanAksiCaptcha(
+            Livewire::test(ListAdministrators::class),
+            TestAction::make('resetKataSandi')->table($this->admin),
+            [
+                'jenis_kata_sandi' => 'manual',
+                'kata_sandi' => 'pendek',
+                'kata_sandi_confirmation' => 'pendek',
+            ],
+        )
+            ->assertHasActionErrors(['kata_sandi']);
+
+        $this->assertTrue(Hash::check('rahasia-lama', $this->admin->refresh()->password));
+    }
+
     public function test_reset_kata_sandi_ditolak_saat_jawaban_captcha_salah(): void
     {
         $this->admin->update(['password' => 'rahasia-lama']);
