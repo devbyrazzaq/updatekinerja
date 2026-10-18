@@ -304,6 +304,91 @@ class AdministratorTest extends TestCase
             ->assertActionHidden(TestAction::make('resetKataSandi')->table($this->superAdmin));
     }
 
+    public function test_ubah_kata_sandi_akun_sendiri_dari_halaman_detail(): void
+    {
+        $this->superAdmin->update(['password' => 'rahasia-lama']);
+
+        Livewire::test(ViewAdministrator::class, ['record' => $this->superAdmin->getRouteKey()])
+            ->callAction('ubahKataSandi', [
+                'kata_sandi_lama' => 'rahasia-lama',
+                'kata_sandi' => 'sandiBaru123',
+                'kata_sandi_confirmation' => 'sandiBaru123',
+            ])
+            ->assertHasNoActionErrors()
+            ->assertNotified('Kata sandi berhasil diubah');
+
+        $this->assertTrue(Hash::check('sandiBaru123', $this->superAdmin->refresh()->password));
+    }
+
+    public function test_ubah_kata_sandi_akun_sendiri_menjaga_sesi_tetap_masuk(): void
+    {
+        $this->superAdmin->update(['password' => 'rahasia-lama']);
+
+        Livewire::test(ViewAdministrator::class, ['record' => $this->superAdmin->getRouteKey()])
+            ->callAction('ubahKataSandi', [
+                'kata_sandi_lama' => 'rahasia-lama',
+                'kata_sandi' => 'sandiBaru123',
+                'kata_sandi_confirmation' => 'sandiBaru123',
+            ]);
+
+        $this->assertSame($this->superAdmin->refresh()->password, session('password_hash_web'));
+    }
+
+    public function test_ubah_kata_sandi_ditolak_bila_kata_sandi_lama_salah_atau_tidak_valid(): void
+    {
+        $this->superAdmin->update(['password' => 'rahasia-lama']);
+
+        $halaman = fn () => Livewire::test(ViewAdministrator::class, ['record' => $this->superAdmin->getRouteKey()]);
+
+        $halaman()
+            ->callAction('ubahKataSandi', [
+                'kata_sandi_lama' => 'salah-tebak',
+                'kata_sandi' => 'sandiBaru123',
+                'kata_sandi_confirmation' => 'sandiBaru123',
+            ])
+            ->assertHasActionErrors(['kata_sandi_lama' => 'current_password']);
+
+        $halaman()
+            ->callAction('ubahKataSandi', [
+                'kata_sandi_lama' => 'rahasia-lama',
+                'kata_sandi' => 'sandiBaru123',
+                'kata_sandi_confirmation' => 'sandiLain123',
+            ])
+            ->assertHasActionErrors(['kata_sandi_confirmation' => 'same']);
+
+        $halaman()
+            ->callAction('ubahKataSandi', [
+                'kata_sandi_lama' => 'rahasia-lama',
+                'kata_sandi' => 'pendek',
+                'kata_sandi_confirmation' => 'pendek',
+            ])
+            ->assertHasActionErrors(['kata_sandi']);
+
+        $halaman()
+            ->callAction('ubahKataSandi', [
+                'kata_sandi_lama' => 'rahasia-lama',
+                'kata_sandi' => 'rahasia-lama',
+                'kata_sandi_confirmation' => 'rahasia-lama',
+            ])
+            ->assertHasActionErrors(['kata_sandi' => 'different']);
+
+        $this->assertTrue(Hash::check('rahasia-lama', $this->superAdmin->refresh()->password));
+    }
+
+    /**
+     * Akun lain diganti kata sandinya lewat Reset Kata Sandi, sehingga Ubah Kata Sandi
+     * hanya tersedia untuk akun sendiri, termasuk bagi pengguna berakses penuh.
+     */
+    public function test_ubah_kata_sandi_hanya_tersedia_untuk_akun_sendiri(): void
+    {
+        Livewire::test(ListAdministrators::class)
+            ->assertActionVisible(TestAction::make('ubahKataSandi')->table($this->superAdmin))
+            ->assertActionHidden(TestAction::make('ubahKataSandi')->table($this->admin));
+
+        Livewire::test(ViewAdministrator::class, ['record' => $this->admin->getRouteKey()])
+            ->assertActionHidden('ubahKataSandi');
+    }
+
     /**
      * Aksi akun mengikuti permission resource tempatnya dipasang, sehingga juga
      * berlaku pada menu persona lain seperti Dosen.

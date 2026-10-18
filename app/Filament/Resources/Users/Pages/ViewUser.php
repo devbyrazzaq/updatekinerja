@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Users\Pages;
 use App\Filament\Actions\AuthorizedEditAction;
 use App\Filament\Actions\MasukSebagaiAction;
 use App\Filament\Actions\ResetKataSandiAction;
+use App\Filament\Actions\UbahKataSandiAction;
 use App\Filament\Actions\UbahUsernameAction;
 use Filament\Actions\ActionGroup;
 use Filament\Resources\Pages\ViewRecord;
@@ -41,6 +42,7 @@ abstract class ViewUser extends ViewRecord
             ActionGroup::make([
                 UbahUsernameAction::make(),
                 ResetKataSandiAction::make(),
+                UbahKataSandiAction::make(),
                 MasukSebagaiAction::make(),
             ])
                 ->label('Kelola Akun')

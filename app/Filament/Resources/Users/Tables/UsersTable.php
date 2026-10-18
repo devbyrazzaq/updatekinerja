@@ -9,6 +9,7 @@ use App\Filament\Actions\CaptchaDeleteAction;
 use App\Filament\Actions\CaptchaDeleteBulkAction;
 use App\Filament\Actions\MasukSebagaiAction;
 use App\Filament\Actions\ResetKataSandiAction;
+use App\Filament\Actions\UbahKataSandiAction;
 use App\Filament\Actions\UbahUsernameAction;
 use App\Models\User;
 use Filament\Actions\ActionGroup;
@@ -85,6 +86,7 @@ class UsersTable
                     AuthorizedEditAction::make()->label('Ubah'),
                     UbahUsernameAction::make(),
                     ResetKataSandiAction::make(),
+                    UbahKataSandiAction::make(),
                     MasukSebagaiAction::make(),
                     CaptchaDeleteAction::make(),
                 ]),

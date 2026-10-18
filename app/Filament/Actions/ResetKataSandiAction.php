@@ -19,7 +19,8 @@ use Illuminate\Validation\Rules\Password;
  * pengelola. Kata sandi lama tidak bisa dipulihkan, jadi memakai captcha, bukan
  * sekadar konfirmasi. Permission-nya `reset_password_<resource>`.
  *
- * Tidak tersedia untuk akun sendiri: kata sandi sendiri diganti lewat halaman profil.
+ * Tidak tersedia untuk akun sendiri: kata sandi sendiri diganti lewat
+ * {@see UbahKataSandiAction} yang meminta kata sandi lama.
  */
 class ResetKataSandiAction extends AuthorizedAction
 {
