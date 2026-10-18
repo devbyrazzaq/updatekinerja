@@ -20,7 +20,9 @@ use App\Models\User;
 use App\Services\GeneratePenawaranFromAcuan;
 use App\Services\KonteksProgramKerja;
 use Filament\Actions\Testing\TestAction;
+use Filament\Forms\Components\TextInput;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use RuntimeException;
 use Tests\TestCase;
@@ -471,5 +473,58 @@ class GeneratePenawaranTest extends TestCase
             ]);
 
         $this->assertDatabaseHas(PenawaranProgramKerja::class, ['id' => $penawaran->id]);
+    }
+
+    /**
+     * Kolom captcha baru muncul setelah cara pembentukan diganti ke Generate Ulang, dan
+     * pergantian itu me-render ulang modal. Soal yang tampil sesudahnya harus tetap
+     * sepadan dengan jawaban yang disimpan, sehingga jawaban yang benar diterima.
+     */
+    public function test_page_accepts_the_captcha_shown_after_switching_to_regenerate(): void
+    {
+        [, $tahunKerja, $kelompokAcuan] = $this->seedAcuan();
+
+        (new GeneratePenawaranFromAcuan)->handle($kelompokAcuan, $tahunKerja, EnumModeGenerate::Baru);
+        $penawaranLama = PenawaranProgramKerja::query()->firstOrFail();
+
+        $halaman = Livewire::test(PengaturanProgramKerja::class)
+            ->fillForm([
+                'berjalan_kelompok_acuan_id' => $kelompokAcuan->id,
+                'berjalan_tahun_kerja_id' => $tahunKerja->id,
+            ])
+            ->mountAction(TestAction::make('terapkanBerjalan'))
+            ->fillForm(['mode' => EnumModeGenerate::Ulang->value]);
+
+        $halaman
+            ->fillForm(['captcha_answer' => $this->jawabCaptcha($this->soalCaptchaTampil($halaman))])
+            ->callMountedAction()
+            ->assertHasNoActionErrors();
+
+        $this->assertDatabaseMissing(PenawaranProgramKerja::class, ['id' => $penawaranLama->id]);
+        $this->assertDatabaseCount(PenawaranProgramKerja::class, 1);
+    }
+
+    /**
+     * Soal yang tampil di samping kolom jawaban, dibaca dari skema modal yang dibangun
+     * ulang — persis seperti yang terjadi setiap kali modal di-render ulang.
+     */
+    private function soalCaptchaTampil(Testable $halaman): string
+    {
+        $kolom = $halaman->invade()->getMountedActionSchema()->getFlatFields(withHidden: true)['captcha_answer'] ?? null;
+
+        $this->assertInstanceOf(TextInput::class, $kolom);
+
+        return (string) $kolom->getPrefixLabel();
+    }
+
+    private function jawabCaptcha(string $soal): int
+    {
+        $this->assertMatchesRegularExpression('/^(\d+) ([+-]) (\d+) = \.\.\.$/', $soal);
+
+        preg_match('/^(\d+) ([+-]) (\d+)/', $soal, $bagian);
+
+        return $bagian[2] === '+'
+            ? (int) $bagian[1] + (int) $bagian[3]
+            : (int) $bagian[1] - (int) $bagian[3];
     }
 }

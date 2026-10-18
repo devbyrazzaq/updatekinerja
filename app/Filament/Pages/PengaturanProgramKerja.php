@@ -587,19 +587,15 @@ class PengaturanProgramKerja extends Page
      */
     protected function akhiriSchema(): array
     {
-        $captcha = $this->buatCaptcha();
-
         return [
             Placeholder::make('dampak')
                 ->label('Dampak')
                 ->content(fn (): Htmlable => $this->ringkasanPengakhiran()),
-            Hidden::make('captcha_count')
-                ->default($captcha['answer'])
-                ->dehydrated(),
+            ...$this->captchaSchema(),
             TextInput::make('captcha_answer')
                 ->label('Konfirmasi Pengakhiran')
                 ->numeric()
-                ->prefix($captcha['text'])
+                ->prefix(fn (Get $get): ?string => $get('captcha_text'))
                 ->helperText('Ketik hasil operasi untuk melanjutkan.')
                 ->required(),
         ];
@@ -619,7 +615,6 @@ class PengaturanProgramKerja extends Page
 
         $jumlahPenawaran = GeneratePenawaranFromAcuan::jumlahPenawaran($tahunKerja);
         $jumlahBerpengajuan = GeneratePenawaranFromAcuan::jumlahPenawaranBerpengajuan($tahunKerja);
-        $captcha = $this->buatCaptcha();
 
         $modes = $jumlahPenawaran === 0
             ? [EnumModeGenerate::Baru]
@@ -645,13 +640,11 @@ class PengaturanProgramKerja extends Page
                 ->helperText('Acuan tanpa target pada tahun kerja terpilih akan dilewati.')
                 ->default(true)
                 ->visible(fn (Get $get): bool => in_array($get('mode'), [EnumModeGenerate::Baru->value, EnumModeGenerate::Sinkron->value, EnumModeGenerate::Ulang->value], true)),
-            Hidden::make('captcha_count')
-                ->default($captcha['answer'])
-                ->dehydrated(),
+            ...$this->captchaSchema(),
             TextInput::make('captcha_answer')
                 ->label('Konfirmasi Generate Ulang')
                 ->numeric()
-                ->prefix($captcha['text'])
+                ->prefix(fn (Get $get): ?string => $get('captcha_text'))
                 ->helperText('Generate ulang menghapus seluruh penawaran tahun kerja ini. Ketik hasil operasi untuk melanjutkan.')
                 ->required(fn (Get $get): bool => $get('mode') === EnumModeGenerate::Ulang->value)
                 ->visible(fn (Get $get): bool => $get('mode') === EnumModeGenerate::Ulang->value),
@@ -1026,6 +1019,29 @@ class PengaturanProgramKerja extends Page
     protected function tahunKerjaTerpilih(EnumStatusTahunKerja $slot): ?TahunKerja
     {
         return TahunKerja::find($this->data["{$slot->value}_tahun_kerja_id"] ?? null);
+    }
+
+    /**
+     * Soal dan jawaban captcha, keduanya disimpan di state modal. Skema modal dibangun
+     * ulang setiap kali modal di-render ulang — misalnya saat cara pembentukan diganti
+     * ke Generate Ulang — sehingga soal yang tampil wajib dibaca dari state lewat
+     * `captcha_text`, bukan diacak ulang. Bila diacak ulang, soal yang tampil tidak lagi
+     * sepadan dengan jawaban di `captcha_count` dan jawaban yang benar pun ditolak.
+     *
+     * @return array<int, Hidden>
+     */
+    protected function captchaSchema(): array
+    {
+        $captcha = $this->buatCaptcha();
+
+        return [
+            Hidden::make('captcha_count')
+                ->default($captcha['answer'])
+                ->dehydrated(),
+            Hidden::make('captcha_text')
+                ->default($captcha['text'])
+                ->dehydrated(false),
+        ];
     }
 
     /**
