@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\EnumStatusPengajuan;
 use App\Enums\EnumStatusRealisasi;
 use App\Enums\EnumStatusTahunKerja;
+use App\Filament\Resources\JadwalPencairans\Pages\ListJadwalPencairans;
 use App\Filament\Resources\VerifikasiBiroKeuangans\Pages\ListVerifikasiBiroKeuangans;
 use App\Filament\Resources\VerifikasiLaporans\Pages\ListVerifikasiLaporans;
 use App\Filament\Resources\VerifikasiPengajuans\Pages\ListVerifikasiPengajuans;
@@ -22,6 +23,7 @@ use App\Models\UnitKerja;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -114,6 +116,37 @@ class VerifikasiTableFilterTest extends TestCase
     {
         Livewire::test(ListVerifikasiPengajuans::class)
             ->assertSee('Untuk melihat pengajuan per unit kerja, gunakan filter Unit Kerja.');
+    }
+
+    /**
+     * @return array<string, array{class-string, string, mixed}>
+     */
+    public static function menuVerifikasiRealisasi(): array
+    {
+        return [
+            'Verifikasi Wakil Rektor' => [ListVerifikasiWakilRektors::class, 'unit_kerja_id', 'unitA'],
+            'Verifikasi Rektor' => [ListVerifikasiRektors::class, 'unit_kerja_id', 'unitA'],
+            'Verifikasi Biro Keuangan' => [ListVerifikasiBiroKeuangans::class, 'unit_kerja_id', 'unitA'],
+            'Verifikasi Laporan' => [ListVerifikasiLaporans::class, 'unit_kerja_id', 'unitA'],
+            'Jadwal Pencairan' => [ListJadwalPencairans::class, 'status', null],
+        ];
+    }
+
+    /**
+     * Menu Verifikasi Realisasi hanya menggarap tahun berjalan, sehingga tidak memasang
+     * penyaring tahun kerja, dan tidak menampilkan deretan indikator filter aktif.
+     *
+     * @param  class-string  $halaman
+     */
+    #[DataProvider('menuVerifikasiRealisasi')]
+    public function test_menu_verifikasi_realisasi_tanpa_filter_tahun_kerja_dan_indikator_filter(string $halaman, string $filter, ?string $unit): void
+    {
+        $komponen = Livewire::test($halaman)
+            ->assertTableFilterExists($filter)
+            ->filterTable($filter, $unit !== null ? $this->{$unit}->id : 'dijadwalkan');
+
+        $this->assertNull($komponen->instance()->getTable()->getFilter('tahun_kerja_id'));
+        $this->assertSame([], $komponen->instance()->getTable()->getFilterIndicators());
     }
 
     public function test_rentang_waktu_inklusif_pada_kedua_ujungnya(): void

@@ -7,7 +7,6 @@ use App\Filament\Actions\ProsesPencairanAction;
 use App\Filament\Actions\TandaiDicairkanAction;
 use App\Filament\Resources\Concerns\HasVerificationTableFilters;
 use App\Models\RealisasiProgramKerja;
-use App\Services\KonteksProgramKerja;
 use Filament\Actions\ViewAction;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
@@ -52,10 +51,10 @@ class VerifikasiBiroKeuangansTable
                 TextColumn::make('created_at')->label('Diajukan')->dateTime('d F Y H:i')->sortable(),
             ])
             ->filters([
-                static::tahunKerjaFilter('pengajuanProgramKerja.penawaranProgramKerja', KonteksProgramKerja::tahunPelaksanaanIds()),
                 static::unitKerjaFilter('pengajuanProgramKerja'),
                 static::waktuPengajuanFilter(),
             ])
+            ->hiddenFilterIndicators()
             ->recordActions([
                 MediaAction::make('lihatProposal')
                     ->label('Lihat Proposal')

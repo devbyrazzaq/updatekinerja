@@ -7,7 +7,6 @@ use App\Filament\Actions\RevisiLaporanRealisasiAction;
 use App\Filament\Actions\TerimaLaporanRealisasiAction;
 use App\Filament\Resources\Concerns\HasVerificationTableFilters;
 use App\Models\RealisasiProgramKerja;
-use App\Services\KonteksProgramKerja;
 use Filament\Actions\ViewAction;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
@@ -17,12 +16,7 @@ class VerifikasiLaporansTable
 {
     use HasVerificationTableFilters;
 
-    /**
-     * @param  bool  $withTahunKerjaFilter  Pasang filter tahun kerja (bawaannya tahun berjalan). Dimatikan
-     *                                      pada Verifikasi Laporan Lampau agar seluruh tahun Penutupan
-     *                                      tampil sekaligus, selaras dengan badge navigasinya.
-     */
-    public static function configure(Table $table, bool $withTahunKerjaFilter = true): Table
+    public static function configure(Table $table): Table
     {
         return $table
             ->emptyStateHeading('Tidak ada laporan yang menunggu verifikasi')
@@ -45,15 +39,13 @@ class VerifikasiLaporansTable
                     ->formatStateUsing(fn (RealisasiProgramKerja $record): string => $record->labelStatus())
                     ->color(fn (RealisasiProgramKerja $record): string => $record->status->getColor()),
             ])
-            ->filters(array_filter([
-                $withTahunKerjaFilter
-                    ? static::tahunKerjaFilter('pengajuanProgramKerja.penawaranProgramKerja', KonteksProgramKerja::tahunPelaksanaanIds())
-                    : null,
+            ->filters([
                 static::unitKerjaFilter('pengajuanProgramKerja'),
                 // Yang diajukan pada tahap ini adalah laporannya, bukan realisasinya,
                 // sehingga rentang waktu mengikuti tanggal laporan diserahkan.
                 static::waktuPengajuanFilter('laporan_diserahkan_at', 'Waktu Pengajuan Laporan'),
-            ]))
+            ])
+            ->hiddenFilterIndicators()
             ->recordActions([
                 MediaAction::make('lihatProposal')
                     ->label('Lihat Proposal')

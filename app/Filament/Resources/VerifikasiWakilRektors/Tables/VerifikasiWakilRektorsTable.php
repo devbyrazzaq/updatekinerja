@@ -5,7 +5,6 @@ namespace App\Filament\Resources\VerifikasiWakilRektors\Tables;
 use App\Filament\Actions\MediaAction;
 use App\Filament\Resources\Concerns\HasVerificationTableFilters;
 use App\Models\RealisasiProgramKerja;
-use App\Services\KonteksProgramKerja;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
@@ -34,10 +33,10 @@ class VerifikasiWakilRektorsTable
                 TextColumn::make('created_at')->label('Diajukan')->dateTime('d F Y H:i')->sortable(),
             ])
             ->filters([
-                static::tahunKerjaFilter('pengajuanProgramKerja.penawaranProgramKerja', KonteksProgramKerja::tahunPelaksanaanIds()),
                 static::unitKerjaFilter('pengajuanProgramKerja'),
                 static::waktuPengajuanFilter(),
             ])
+            ->hiddenFilterIndicators()
             ->recordActions([
                 MediaAction::make('lihatProposal')
                     ->label('Lihat Proposal')

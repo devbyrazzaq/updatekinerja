@@ -62,6 +62,7 @@ class JadwalPencairansTable
                     ->label('Status')
                     ->options(EnumStatusPencairan::class),
             ])
+            ->hiddenFilterIndicators()
             ->recordActions([
                 static::cairkanAction(),
                 ActionGroup::make([

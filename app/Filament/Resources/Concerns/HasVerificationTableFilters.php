@@ -2,7 +2,6 @@
 
 namespace App\Filament\Resources\Concerns;
 
-use App\Models\TahunKerja;
 use App\Models\UnitKerja;
 use Filament\Forms\Components\DatePicker;
 use Filament\Schemas\Components\Utilities\Get;
@@ -51,43 +50,6 @@ trait HasVerificationTableFilters
                     fn (Builder $query): Builder => $query->where('unit_kerja_id', $unitKerjaId),
                 );
             });
-    }
-
-    /**
-     * Penyaring tahun kerja. Sejak sistem menjalankan dua slot konteks sekaligus,
-     * satu antrian verifikasi bisa memuat lebih dari satu tahun; penyaring ini
-     * memberi bawaan tahun berjalan agar pekerjaan harian tidak berubah. Pada menu
-     * yang memang tidak menggarap tahun berjalan — mis. Verifikasi Pengajuan
-     * Perencanaan — bawaannya jatuh ke tahun pertama yang boleh dipilih.
-     *
-     * @param  string  $relationship  Jalur relasi menuju model pemilik `tahun_kerja_id`,
-     *                                mis. 'penawaranProgramKerja'.
-     * @param  array<int, int>  $tahunKerjaIds  Tahun kerja yang boleh dipilih pada fase ini.
-     */
-    protected static function tahunKerjaFilter(string $relationship, array $tahunKerjaIds): SelectFilter
-    {
-        return SelectFilter::make('tahun_kerja_id')
-            ->label('Tahun Kerja')
-            ->placeholder('Semua Tahun Kerja')
-            ->options(fn (): array => TahunKerja::query()
-                ->whereIn('id', $tahunKerjaIds)
-                ->orderByDesc('tahun')
-                ->pluck('name', 'id')
-                ->all())
-            ->default(function () use ($tahunKerjaIds): ?int {
-                $berjalanId = TahunKerja::berjalan()?->getKey();
-
-                return in_array($berjalanId, $tahunKerjaIds, true)
-                    ? $berjalanId
-                    : ($tahunKerjaIds[0] ?? null);
-            })
-            ->query(fn (Builder $query, array $data): Builder => $query->when(
-                $data['value'] ?? null,
-                fn (Builder $query, mixed $tahunKerjaId): Builder => $query->whereHas(
-                    $relationship,
-                    fn (Builder $query): Builder => $query->where('tahun_kerja_id', $tahunKerjaId),
-                ),
-            ));
     }
 
     /**

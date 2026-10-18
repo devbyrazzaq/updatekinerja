@@ -65,7 +65,7 @@ class VerifikasiLaporanLampauResource extends VerifikasiLaporanResource
 
     public static function table(Table $table): Table
     {
-        return VerifikasiLaporansTable::configure($table, withTahunKerjaFilter: false)
+        return VerifikasiLaporansTable::configure($table)
             ->emptyStateHeading('Tidak ada laporan lampau yang menunggu verifikasi')
             ->emptyStateDescription('Laporan realisasi tahun kerja yang sedang ditutup, yang diunggah unit kerja dari menu Penyelesaian Tahun Lalu, akan tampil di sini.');
     }
