@@ -202,6 +202,9 @@ class RoleSeeder extends Seeder
             EnumRole::WakilRektorIII->value => $wakilRektor,
             EnumRole::BiroKeuangan->value => [
                 ...$this->grupPenuh(['Anggaran']),
+                // Memantau seluruh unit kerja di seluruh tahun kerja; mencatat capaian tetap
+                // pekerjaan unit kerja.
+                ...$this->grupBaca(['Monitoring']),
                 ...$this->menuPenuh([
                     VerifikasiKeuanganPemasukanResource::class,
                     VerifikasiBiroKeuanganResource::class,

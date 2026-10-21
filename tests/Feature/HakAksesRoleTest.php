@@ -10,9 +10,11 @@ use App\Filament\Actions\AjukanRealisasiAction;
 use App\Filament\Clusters\PengaturanSistem\Pages\IdentitasAplikasi;
 use App\Filament\Pages\BukuAnggaran;
 use App\Filament\Pages\BukuAnggaranKeseluruhan;
+use App\Filament\Pages\MonitoringPengajuan;
 use App\Filament\Pages\MonitoringProgramKerja;
 use App\Filament\Pages\MonitoringRealisasi;
 use App\Filament\Pages\PerbandinganMonitoring;
+use App\Filament\Pages\RingkasanUnitKerja;
 use App\Filament\Resources\AcuanProgramKerjas\AcuanProgramKerjaResource;
 use App\Filament\Resources\DaftarProgramKerjas\Pages\ListDaftarProgramKerjas;
 use App\Filament\Resources\Dosens\DosenResource;
@@ -186,8 +188,31 @@ class HakAksesRoleTest extends TestCase
         $this->assertFalse(UnitKerjaResource::canViewAny());
         $this->assertFalse(RealisasiProgramKerjaResource::canViewAny());
         $this->assertFalse(VerifikasiRektorResource::canViewAny());
-        $this->assertFalse(MonitoringProgramKerja::canAccess());
         $this->assertFalse(RingkasanProgramKerjaWidget::canView());
+    }
+
+    /**
+     * Biro Keuangan memantau seluruh unit kerja lewat setiap menu Monitoring, walaupun
+     * akunnya tercatat pada satu unit kerja; mencatat capaian tetap pekerjaan unit kerja.
+     */
+    public function test_biro_keuangan_memantau_seluruh_unit_kerja_di_seluruh_menu_monitoring(): void
+    {
+        $keuangan = $this->akun(EnumRole::BiroKeuangan, UnitKerja::factory()->create());
+        $this->actingAs($keuangan);
+
+        foreach ([
+            MonitoringProgramKerja::class,
+            MonitoringRealisasi::class,
+            MonitoringPengajuan::class,
+            PerbandinganMonitoring::class,
+            RingkasanUnitKerja::class,
+            BukuAnggaranKeseluruhan::class,
+        ] as $halaman) {
+            $this->assertTrue($halaman::canAccess(), $halaman);
+            $this->assertTrue($keuangan->canViewAllUnitData($halaman::getPagePermission()), $halaman);
+        }
+
+        $this->assertFalse($keuangan->can(MonitoringProgramKerja::PERMISSION_CATAT_CAPAIAN));
     }
 
     /**
