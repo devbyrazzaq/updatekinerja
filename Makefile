@@ -127,6 +127,14 @@ composer-install: ## composer install
 composer-require: ## composer require — usage: make composer-require pkg=vendor/package
 	@$(COMPOSER) require $(pkg)
 
+.PHONY: composer-audit
+composer-audit: ## composer audit — cek kerentanan paket
+	@$(COMPOSER) audit
+
+.PHONY: composer-update
+composer-update: ## composer update
+	@$(COMPOSER) update
+
 # === NPM ===
 .PHONY: npm-install
 npm-install: ## npm install
