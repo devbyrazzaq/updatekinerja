@@ -231,6 +231,29 @@ class PaguPengajuanTest extends TestCase
         $this->assertSame('success', $widget->instance()->warnaSelisih());
     }
 
+    public function test_ringkasan_menghitung_program_kerja_dan_pengajuan_yang_sudah_dan_belum_diajukan(): void
+    {
+        $this->pagu(100_000_000);
+        $this->pengajuan(1_000_000, EnumStatusPengajuan::Diterima);
+        $this->pengajuan(1_000_000, EnumStatusPengajuan::Diajukan);
+        $this->pengajuan(1_000_000, EnumStatusPengajuan::Draft);
+        $this->pengajuan(1_000_000, EnumStatusPengajuan::Revisi);
+        $this->pengajuan(1_000_000, EnumStatusPengajuan::Ditolak);
+
+        // Setiap pengajuan membuat program kerjanya sendiri: lima program kerja, dua di
+        // antaranya sudah diajukan. Pengajuan yang ditolak tidak ikut dihitung.
+        $widget = Livewire::test(PengajuanProgramKerjaOverview::class, ['unitKerjaId' => $this->unit->id])
+            ->assertSee('Total Program Kerja')
+            ->assertSee('2 sudah diajukan · 3 belum diajukan')
+            ->assertSee('Total Pengajuan Program Kerja')
+            ->assertSee('2 sudah diajukan · 2 belum diajukan (draf/revisi)');
+
+        $this->assertSame(5, $widget->instance()->jumlahProgramKerja());
+        $this->assertSame(2, $widget->instance()->jumlahProgramKerjaDiajukan());
+        $this->assertSame(4, $widget->instance()->jumlahPengajuan());
+        $this->assertSame(2, $widget->instance()->jumlahPengajuanDiajukan());
+    }
+
     public function test_ringkasan_menandai_usulan_yang_melampaui_pagu(): void
     {
         $this->pagu(10_000_000);

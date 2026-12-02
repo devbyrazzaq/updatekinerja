@@ -4,6 +4,7 @@ namespace App\Filament\Pages\Widgets;
 
 use App\Filament\Pages\MonitoringPengajuan;
 use App\Filament\Resources\PengajuanProgramKerjas\Widgets\PengajuanProgramKerjaOverview;
+use App\Models\PenawaranProgramKerja;
 use App\Models\PengajuanProgramKerja;
 use App\Models\TahunKerja;
 use App\Services\PermissionRegistrar;
@@ -54,6 +55,17 @@ class MonitoringPengajuanOverview extends PengajuanProgramKerjaOverview
     {
         return PengajuanProgramKerja::query()
             ->whereHas('penawaranProgramKerja', fn (Builder $query): Builder => $query->where('tahun_kerja_id', $this->tahunKerjaId))
+            ->when($unitIds !== null, fn (Builder $query): Builder => $query->whereIn('unit_kerja_id', $unitIds));
+    }
+
+    /**
+     * @param  array<int, int>|null  $unitIds
+     */
+    protected function programKerjaQuery(?array $unitIds): Builder
+    {
+        return PenawaranProgramKerja::query()
+            ->where('is_active', true)
+            ->where('tahun_kerja_id', $this->tahunKerjaId)
             ->when($unitIds !== null, fn (Builder $query): Builder => $query->whereIn('unit_kerja_id', $unitIds));
     }
 }

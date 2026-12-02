@@ -6,6 +6,7 @@ use App\Enums\EnumStatusPengajuan;
 use App\Enums\EnumStatusTahunKerja;
 use App\Filament\Widgets\Concerns\MenampilkanKonteksTahunKerja;
 use App\Models\PaguAnggaran;
+use App\Models\PenawaranProgramKerja;
 use App\Models\PengajuanProgramKerja;
 use App\Models\RealisasiProgramKerja;
 use App\Models\TahunKerja;
@@ -20,7 +21,8 @@ use Livewire\Attributes\Reactive;
 
 /**
  * Ringkasan Pengajuan Program Kerja satu unit kerja (biro): konteks waktunya
- * (periode aktif dan tahun kerja), pagu anggaran, total anggaran yang diajukan, dan
+ * (periode aktif dan tahun kerja), jumlah program kerja dan pengajuannya beserta
+ * berapa yang sudah/belum diajukan, pagu anggaran, total anggaran yang diajukan, dan
  * selisih keduanya. Selama halaman belum menentukan unit kerjanya, kartu anggaran
  * menunggu pilihan unit.
  *
@@ -36,8 +38,9 @@ class PengajuanProgramKerjaOverview extends StatsOverviewWidget
     protected ?string $pollingInterval = null;
 
     /**
-     * Enam kolom: baris atas dua kartu konteks waktu (masing-masing 3 kolom), baris
-     * bawah tiga kartu anggaran (masing-masing 2 kolom).
+     * Enam kolom: baris atas dua kartu konteks waktu, baris kedua dua kartu jumlah
+     * program kerja & pengajuan (masing-masing 3 kolom), baris bawah tiga kartu
+     * anggaran (masing-masing 2 kolom).
      *
      * @var array<string, int>
      */
@@ -67,6 +70,13 @@ class PengajuanProgramKerjaOverview extends StatsOverviewWidget
     protected ?array $anggaran = null;
 
     /**
+     * Jumlah program kerja dan pengajuan yang sudah dihitung, sekali per request.
+     *
+     * @var array{programKerja: int, programKerjaDiajukan: int, pengajuan: int, pengajuanDiajukan: int}|null
+     */
+    protected ?array $jumlah = null;
+
+    /**
      * Slot tahun kerja yang diringkas. Turunannya di grup Perencanaan meringkas slot
      * Perencanaan sehingga angkanya sejalan dengan tabel di bawahnya.
      */
@@ -85,10 +95,44 @@ class PengajuanProgramKerjaOverview extends StatsOverviewWidget
         return [
             $this->statPeriode(['md' => 3]),
             $this->statTahunKerja(['md' => 3]),
+            $menungguUnit ? $this->statMenungguUnit('Total Program Kerja', ['md' => 3]) : $this->statProgramKerja(),
+            $menungguUnit ? $this->statMenungguUnit('Total Pengajuan Program Kerja', ['md' => 3]) : $this->statPengajuan(),
             $menungguUnit ? $this->statMenungguUnit('Pagu Anggaran') : $this->statPagu(),
             $menungguUnit ? $this->statMenungguUnit('Total Anggaran Diajukan') : $this->statDiajukan(),
             $menungguUnit ? $this->statMenungguUnit('Selisih Pagu') : $this->statSelisih(),
         ];
+    }
+
+    /**
+     * Program kerja aktif yang tersedia untuk unit kerja ini, dan berapa yang sudah
+     * diajukan — punya pengajuan yang sedang diverifikasi atau sudah diterima.
+     */
+    protected function statProgramKerja(): Stat
+    {
+        $total = $this->jumlah()['programKerja'];
+        $diajukan = $this->jumlah()['programKerjaDiajukan'];
+
+        return Stat::make('Total Program Kerja', $this->angka($total))
+            ->description($this->angka($diajukan).' sudah diajukan · '.$this->angka($total - $diajukan).' belum diajukan')
+            ->descriptionIcon(Heroicon::OutlinedClipboardDocumentList)
+            ->color($total > 0 && $diajukan < $total ? 'warning' : 'primary')
+            ->columnSpan(['md' => 3]);
+    }
+
+    /**
+     * Pengajuan selain yang ditolak, dan berapa yang sudah diajukan. Draf dan revisi
+     * terhitung belum diajukan karena masih menunggu dikirim ke verifikasi.
+     */
+    protected function statPengajuan(): Stat
+    {
+        $total = $this->jumlah()['pengajuan'];
+        $diajukan = $this->jumlah()['pengajuanDiajukan'];
+
+        return Stat::make('Total Pengajuan Program Kerja', $this->angka($total))
+            ->description($this->angka($diajukan).' sudah diajukan · '.$this->angka($total - $diajukan).' belum diajukan (draf/revisi)')
+            ->descriptionIcon(Heroicon::OutlinedPaperAirplane)
+            ->color($diajukan < $total ? 'warning' : 'info')
+            ->columnSpan(['md' => 3]);
     }
 
     protected function statPagu(): Stat
@@ -140,13 +184,16 @@ class PengajuanProgramKerjaOverview extends StatsOverviewWidget
             ->columnSpan(['md' => 2]);
     }
 
-    protected function statMenungguUnit(string $label): Stat
+    /**
+     * @param  array<string, int>  $lebar
+     */
+    protected function statMenungguUnit(string $label, array $lebar = ['md' => 2]): Stat
     {
         return Stat::make($label, '–')
             ->description('Pilih unit kerja terlebih dahulu')
             ->descriptionIcon(Heroicon::OutlinedBuildingOffice2)
             ->color('gray')
-            ->columnSpan(['md' => 2]);
+            ->columnSpan($lebar);
     }
 
     public function tahunKerja(): ?TahunKerja
@@ -249,6 +296,26 @@ class PengajuanProgramKerjaOverview extends StatsOverviewWidget
         };
     }
 
+    public function jumlahProgramKerja(): int
+    {
+        return $this->jumlah()['programKerja'];
+    }
+
+    public function jumlahProgramKerjaDiajukan(): int
+    {
+        return $this->jumlah()['programKerjaDiajukan'];
+    }
+
+    public function jumlahPengajuanDiajukan(): int
+    {
+        return $this->jumlah()['pengajuanDiajukan'];
+    }
+
+    public function angka(int $nilai): string
+    {
+        return number_format($nilai, 0, ',', '.');
+    }
+
     public function rupiah(float $nominal): string
     {
         return 'Rp '.number_format($nominal, 0, ',', '.');
@@ -288,6 +355,61 @@ class PengajuanProgramKerjaOverview extends StatsOverviewWidget
             'diterima' => (float) ($pengajuan->diterima ?? 0),
             'jumlahPengajuan' => (int) ($pengajuan->jumlah ?? 0),
         ];
+    }
+
+    /**
+     * Status pengajuan yang terhitung "sudah diajukan": sedang diverifikasi atau sudah
+     * diterima. Draf dan revisi masih menunggu dikirim, yang ditolak tidak dihitung.
+     *
+     * @return array<int, string>
+     */
+    protected static function statusSudahDiajukan(): array
+    {
+        return [EnumStatusPengajuan::Diajukan->value, EnumStatusPengajuan::Diterima->value];
+    }
+
+    /**
+     * @return array{programKerja: int, programKerjaDiajukan: int, pengajuan: int, pengajuanDiajukan: int}
+     */
+    protected function jumlah(): array
+    {
+        if ($this->jumlah !== null) {
+            return $this->jumlah;
+        }
+
+        $unitIds = $this->scopedUnitIds();
+
+        $pengajuan = $this->baseQuery($unitIds)
+            ->where('status', '!=', EnumStatusPengajuan::Ditolak->value)
+            ->toBase()
+            ->selectRaw('count(*) as total')
+            ->selectRaw('coalesce(sum(case when status in (?, ?) then 1 else 0 end), 0) as diajukan', static::statusSudahDiajukan())
+            ->first();
+
+        $programKerja = $this->programKerjaQuery($unitIds);
+
+        return $this->jumlah = [
+            'programKerja' => (clone $programKerja)->count(),
+            'programKerjaDiajukan' => $programKerja
+                ->whereHas('pengajuanProgramKerjas', fn (Builder $query): Builder => $query->whereIn('status', static::statusSudahDiajukan()))
+                ->count(),
+            'pengajuan' => (int) ($pengajuan->total ?? 0),
+            'pengajuanDiajukan' => (int) ($pengajuan->diajukan ?? 0),
+        ];
+    }
+
+    /**
+     * Program kerja aktif (Daftar Program Kerja) pada slot tahun kerja dan unit terpilih.
+     *
+     * @param  array<int, int>|null  $unitIds
+     * @return Builder<PenawaranProgramKerja>
+     */
+    protected function programKerjaQuery(?array $unitIds): Builder
+    {
+        return KonteksProgramKerja::applySlot(
+            PenawaranProgramKerja::query()->where('is_active', true),
+            $this->slotTahunKerja(),
+        )->when($unitIds !== null, fn (Builder $query): Builder => $query->whereIn('unit_kerja_id', $unitIds));
     }
 
     /**
