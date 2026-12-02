@@ -2,26 +2,33 @@
 
 namespace App\Filament\Resources\VerifikasiPengajuans\Widgets;
 
+use App\Enums\EnumStatusPengajuan;
 use App\Enums\EnumStatusTahunKerja;
 use App\Filament\Resources\VerifikasiPengajuans\Pages\ListVerifikasiPengajuans;
+use App\Filament\Resources\VerifikasiPengajuans\VerifikasiPengajuanResource;
 use App\Filament\Widgets\Concerns\MenampilkanKonteksTahunKerja;
 use App\Models\PaguAnggaran;
 use App\Models\RealisasiProgramKerja;
 use App\Models\TahunKerja;
+use App\Models\UnitKerja;
 use App\Services\KonteksProgramKerja;
+use App\Services\ResetPengajuanMelebihiPagu;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\Concerns\InteractsWithPageTable;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /**
- * Ringkasan antrean Verifikasi Pengajuan: konteks waktunya (periode aktif dan tahun
- * kerja yang diverifikasi), lalu total pagu dan total pengajuan dari isi tabel di
- * bawahnya.
+ * Ringkasan Verifikasi Pengajuan: konteks waktunya (periode aktif dan tahun kerja
+ * yang diverifikasi), lalu total pagu dan total pengajuan yang membebaninya.
  *
- * Kedua total mengikuti tabel — tab aktif (Perlu Diverifikasi, Sudah Direspon,
- * Ditolak), penyaring, dan pencarian. Total pagu dihitung dari unit kerja yang
- * pengajuannya tampil di tabel, sehingga selalu sebanding dengan total pengajuannya.
+ * Total pengajuan menjumlahkan seluruh pengajuan yang sedang beredar — diajukan,
+ * revisi, dan diterima ({@see ResetPengajuanMelebihiPagu::STATUS_BEREDAR}) — sehingga
+ * sebanding dengan pagu. Kedua total tidak mengikuti tab maupun pencarian tabel,
+ * hanya penyaring unit kerja: tanpa unit terpilih, pagu dan pengajuan seluruh unit
+ * kerja yang dijumlahkan.
  */
 class VerifikasiPengajuanOverview extends StatsOverviewWidget
 {
@@ -35,7 +42,7 @@ class VerifikasiPengajuanOverview extends StatsOverviewWidget
     /**
      * Angka anggaran yang sudah dihitung, sekali per request.
      *
-     * @var array{pagu: float, penyesuaian: float, jumlahUnit: int, pengajuan: float, jumlahPengajuan: int}|null
+     * @var array{pagu: float, penyesuaian: float, pengajuan: float, jumlahPengajuan: int, jumlahDiterima: int}|null
      */
     protected ?array $anggaran = null;
 
@@ -74,7 +81,8 @@ class VerifikasiPengajuanOverview extends StatsOverviewWidget
     protected function statPagu(): Stat
     {
         $penyesuaian = $this->anggaran()['penyesuaian'];
-        $lingkup = 'Pagu '.number_format($this->anggaran()['jumlahUnit'], 0, ',', '.').' unit kerja pada tabel';
+        $unitKerja = $this->unitKerjaTersaring();
+        $lingkup = $unitKerja === null ? 'Pagu seluruh unit kerja' : 'Pagu '.(UnitKerja::query()->whereKey($unitKerja)->value('name') ?? 'unit kerja');
 
         return Stat::make('Total Pagu', $this->rupiah($this->totalPagu()))
             ->description(round($penyesuaian, 2) !== 0.0
@@ -91,7 +99,8 @@ class VerifikasiPengajuanOverview extends StatsOverviewWidget
             : '';
 
         return Stat::make('Total Pengajuan', $this->rupiah($this->totalPengajuan()))
-            ->description($persen.number_format($this->anggaran()['jumlahPengajuan'], 0, ',', '.').' pengajuan')
+            ->description($persen.number_format($this->anggaran()['jumlahPengajuan'], 0, ',', '.').' pengajuan, '
+                .number_format($this->anggaran()['jumlahDiterima'], 0, ',', '.').' diterima')
             ->descriptionIcon(Heroicon::OutlinedInboxArrowDown)
             ->color('info');
     }
@@ -116,7 +125,7 @@ class VerifikasiPengajuanOverview extends StatsOverviewWidget
     }
 
     /**
-     * @return array{pagu: float, penyesuaian: float, jumlahUnit: int, pengajuan: float, jumlahPengajuan: int}
+     * @return array{pagu: float, penyesuaian: float, pengajuan: float, jumlahPengajuan: int, jumlahDiterima: int}
      */
     protected function anggaran(): array
     {
@@ -124,34 +133,39 @@ class VerifikasiPengajuanOverview extends StatsOverviewWidget
             return $this->anggaran;
         }
 
-        // Urutan tabel dibuang: kueri agregat tidak boleh diurutkan per kolom baris.
-        $query = $this->getPageTableQuery()->reorder();
+        $unitKerjaId = $this->unitKerjaTersaring();
+        $tahunKerjaId = $this->tahunKerja()?->getKey();
 
-        $pengajuan = (clone $query)
+        /** @var class-string<VerifikasiPengajuanResource> $resource */
+        $resource = $this->getTablePage()::getResource();
+
+        $pengajuan = $resource::getEloquentQuery()
+            ->reorder()
             ->toBase()
-            ->selectRaw('count(*) as jumlah, coalesce(sum(alokasi_anggaran), 0) as total')
+            ->whereIn('status', array_map(fn (EnumStatusPengajuan $status): string => $status->value, ResetPengajuanMelebihiPagu::STATUS_BEREDAR))
+            ->when($unitKerjaId !== null, fn (QueryBuilder $query): QueryBuilder => $query->where('unit_kerja_id', $unitKerjaId))
+            ->selectRaw('count(*) as jumlah, coalesce(sum(alokasi_anggaran), 0) as total, coalesce(sum(case when status = ? then 1 else 0 end), 0) as diterima', [EnumStatusPengajuan::Diterima->value])
             ->first();
 
-        $unitIds = (clone $query)
-            ->toBase()
-            ->whereNotNull('unit_kerja_id')
-            ->distinct()
-            ->pluck('unit_kerja_id')
-            ->map(fn (mixed $id): int => (int) $id)
-            ->all();
-
-        $tahunKerjaId = $this->tahunKerja()?->getKey();
-        $adaPagu = $tahunKerjaId !== null && $unitIds !== [];
-
         return $this->anggaran = [
-            'pagu' => $adaPagu ? (float) PaguAnggaran::query()
+            'pagu' => $tahunKerjaId !== null ? (float) PaguAnggaran::query()
                 ->where('tahun_kerja_id', $tahunKerjaId)
-                ->whereIn('unit_kerja_id', $unitIds)
+                ->when($unitKerjaId !== null, fn (Builder $query): Builder => $query->where('unit_kerja_id', $unitKerjaId))
                 ->sum('amount') : 0.0,
-            'penyesuaian' => $adaPagu ? RealisasiProgramKerja::totalPenyesuaianAnggaran($unitIds, (int) $tahunKerjaId) : 0.0,
-            'jumlahUnit' => count($unitIds),
+            'penyesuaian' => $tahunKerjaId !== null ? RealisasiProgramKerja::totalPenyesuaianAnggaran($unitKerjaId, (int) $tahunKerjaId) : 0.0,
             'pengajuan' => (float) ($pengajuan->total ?? 0),
             'jumlahPengajuan' => (int) ($pengajuan->jumlah ?? 0),
+            'jumlahDiterima' => (int) ($pengajuan->diterima ?? 0),
         ];
+    }
+
+    /**
+     * Unit kerja yang dipilih di penyaring tabel; null berarti seluruh unit kerja.
+     */
+    protected function unitKerjaTersaring(): ?int
+    {
+        $unitKerjaId = $this->tableFilters['unit_kerja_id']['value'] ?? null;
+
+        return blank($unitKerjaId) ? null : (int) $unitKerjaId;
     }
 }

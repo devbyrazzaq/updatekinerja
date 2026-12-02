@@ -21,8 +21,9 @@ use Livewire\Livewire;
 use Tests\TestCase;
 
 /**
- * Kartu Total Pagu dan Total Pengajuan di Verifikasi Pengajuan mengikuti tab,
- * penyaring, dan pencarian tabel di bawahnya.
+ * Kartu Total Pagu dan Total Pengajuan di Verifikasi Pengajuan menjumlahkan seluruh
+ * pengajuan yang sedang beredar (diajukan, revisi, diterima) dibanding pagu. Hanya
+ * penyaring unit kerja yang memengaruhinya — tab dan pencarian tabel tidak.
  */
 class VerifikasiPengajuanOverviewTest extends TestCase
 {
@@ -90,53 +91,72 @@ class VerifikasiPengajuanOverviewTest extends TestCase
             ->assertSeeLivewire(VerifikasiPengajuanOverview::class);
     }
 
-    public function test_tab_perlu_diverifikasi_menjumlahkan_pengajuan_yang_menunggu(): void
+    public function test_total_pengajuan_mencakup_yang_diajukan_dan_diterima(): void
     {
         Livewire::test(VerifikasiPengajuanOverview::class, ['activeTab' => 'perlu'])
             ->assertSee('Total Pagu')
             ->assertSee('Rp 150.000.000')
-            ->assertSee('Pagu 2 unit kerja pada tabel')
+            ->assertSee('Pagu seluruh unit kerja')
             ->assertSee('Total Pengajuan')
-            ->assertSee('Rp 35.000.000')
-            ->assertSee('3 pengajuan');
+            ->assertSee('Rp 75.000.000')
+            ->assertSee('50,0% dari pagu')
+            ->assertSee('4 pengajuan, 1 diterima');
     }
 
-    public function test_tab_sudah_direspon_menjumlahkan_pengajuan_yang_sudah_diverifikasi(): void
+    public function test_total_tidak_berubah_mengikuti_tab(): void
     {
-        Livewire::test(VerifikasiPengajuanOverview::class, ['activeTab' => 'direspon'])
-            ->assertSee('Rp 100.000.000')
-            ->assertSee('Pagu 1 unit kerja pada tabel')
-            ->assertSee('Rp 40.000.000')
-            ->assertSee('1 pengajuan');
+        foreach (['direspon', 'ditolak', 'rancangan'] as $tab) {
+            Livewire::test(VerifikasiPengajuanOverview::class, ['activeTab' => $tab])
+                ->assertSee('Rp 150.000.000')
+                ->assertSee('Rp 75.000.000')
+                ->assertSee('4 pengajuan, 1 diterima');
+        }
+    }
+
+    public function test_revisi_ikut_dihitung_sedangkan_draf_dan_ditolak_tidak(): void
+    {
+        $this->pengajuan($this->unitB, 7000000, EnumStatusPengajuan::Revisi, terverifikasi: true);
+        $this->pengajuan($this->unitB, 9000000, EnumStatusPengajuan::Ditolak, terverifikasi: true);
+        $this->pengajuan($this->unitB, 11000000, EnumStatusPengajuan::Draft);
+
+        Livewire::test(VerifikasiPengajuanOverview::class)
+            ->assertSee('Rp 82.000.000')
+            ->assertSee('5 pengajuan, 1 diterima');
     }
 
     public function test_total_mengikuti_penyaring_unit_kerja(): void
     {
         Livewire::test(VerifikasiPengajuanOverview::class, [
             'activeTab' => 'perlu',
-            'tableFilters' => ['unit_kerja_id' => ['value' => (string) $this->unitB->id]],
+            'tableFilters' => ['unit_kerja_id' => ['value' => (string) $this->unitA->id]],
         ])
-            ->assertSee('Rp 50.000.000')
-            ->assertSee('Rp 5.000.000')
-            ->assertSee('10,0% dari pagu')
-            ->assertDontSee('Rp 35.000.000');
+            ->assertSee('Rp 100.000.000')
+            ->assertSee('Pagu Unit A')
+            ->assertSee('Rp 70.000.000')
+            ->assertSee('70,0% dari pagu')
+            ->assertSee('3 pengajuan, 1 diterima')
+            ->assertDontSee('Rp 75.000.000');
     }
 
-    public function test_total_mengikuti_pencarian_tabel(): void
+    public function test_pencarian_tabel_tidak_memengaruhi_total(): void
     {
         Livewire::test(VerifikasiPengajuanOverview::class, [
             'activeTab' => 'perlu',
             'tableSearch' => 'Unit B',
         ])
-            ->assertSee('Rp 50.000.000')
-            ->assertSee('Rp 5.000.000');
+            ->assertSee('Rp 150.000.000')
+            ->assertSee('Rp 75.000.000');
     }
 
-    public function test_tanpa_pengajuan_di_tabel_totalnya_nol(): void
+    public function test_unit_tanpa_pagu_dan_pengajuan_totalnya_nol(): void
     {
-        Livewire::test(VerifikasiPengajuanOverview::class, ['activeTab' => 'ditolak'])
-            ->assertSee('Pagu 0 unit kerja pada tabel')
-            ->assertSee('0 pengajuan')
+        $unitC = UnitKerja::create(['name' => 'Unit C']);
+
+        Livewire::test(VerifikasiPengajuanOverview::class, [
+            'tableFilters' => ['unit_kerja_id' => ['value' => (string) $unitC->id]],
+        ])
+            ->assertSee('Pagu Unit C')
+            ->assertSee('0 pengajuan, 0 diterima')
             ->assertDontSee('dari pagu');
     }
 }
