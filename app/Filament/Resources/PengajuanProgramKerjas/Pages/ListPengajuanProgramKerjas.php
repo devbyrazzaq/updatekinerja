@@ -85,19 +85,18 @@ class ListPengajuanProgramKerjas extends ListRecords
                 $this->penyaringSatuUnitSection('pengajuan program kerja', 'Monitoring Pengajuan'),
                 View::make('filament.resources.pengajuan-program-kerjas.peringatan-pagu')
                     ->viewData(fn (): array => [
-                        'judul' => 'Pengajuan yang diterima melebihi pagu',
-                        'deskripsi' => 'Total alokasi pengajuan yang sudah diterima melampaui pagu '.$this->sebutanUnit().' pada '.$this->namaTahunKerja()
-                            .'. Selama masih melampaui, realisasi baru tidak bisa diajukan. Turunkan alokasi salah satu pengajuan yang diterima lewat aksi Ubah Anggaran, atau ajukan kenaikan pagu.',
+                        'judul' => 'Anggaran pengajuan melebihi pagu',
+                        'deskripsi' => $this->deskripsiMelebihiPagu(),
                         'warna' => 'danger',
                         'icon' => 'heroicon-o-exclamation-triangle',
-                        'unit' => $this->daftarUnit(fn (PaguUnitKerja $pagu): bool => $pagu->melebihi()),
+                        'unit' => $this->daftarUnit(fn (PaguUnitKerja $pagu): bool => $pagu->rencanaMelebihi()),
                     ])
-                    ->visible(fn (): bool => $this->adaUnit(fn (PaguUnitKerja $pagu): bool => $pagu->melebihi())),
+                    ->visible(fn (): bool => $this->adaUnit(fn (PaguUnitKerja $pagu): bool => $pagu->rencanaMelebihi())),
                 View::make('filament.resources.pengajuan-program-kerjas.peringatan-pagu')
                     ->viewData(fn (): array => [
                         'judul' => 'Pagu belum ditetapkan',
                         'deskripsi' => 'Pagu '.$this->sebutanUnit().' untuk '.$this->namaTahunKerja()
-                            .' masih Rp 0. Pengajuan tetap bisa dibuat dan diverifikasi, tetapi realisasi baru bisa diajukan setelah pagu ditetapkan dan mencukupi total pengajuan yang diterima.',
+                            .' masih Rp 0. Pengajuan tetap dapat disimpan sebagai draf, tetapi belum dapat diajukan sampai pagu ditetapkan.',
                         'warna' => 'warning',
                         'icon' => 'heroicon-o-banknotes',
                         'unit' => $this->daftarUnit(fn (PaguUnitKerja $pagu): bool => $pagu->belumDitetapkan()),
@@ -146,6 +145,22 @@ class ListPengajuanProgramKerjas extends ListRecords
             : 'unit kerja Anda';
     }
 
+    /**
+     * Penjelasan kartu "melebihi pagu". Kalimat tentang realisasi hanya ditambahkan
+     * bila pengajuan yang sudah diterima pun telah melampaui pagu.
+     */
+    protected function deskripsiMelebihiPagu(): string
+    {
+        $deskripsi = 'Total pengajuan '.$this->sebutanUnit().' pada '.$this->namaTahunKerja()
+            .', termasuk draf, melebihi pagu anggaran. Pengajuan yang melampaui sisa pagu tidak dapat diajukan dan hanya dapat disimpan sebagai draf. Turunkan nominal pengajuan atau ajukan kenaikan pagu.';
+
+        if ($this->adaUnit(fn (PaguUnitKerja $pagu): bool => $pagu->melebihi())) {
+            $deskripsi .= ' Pengajuan yang sudah diterima pun melampaui pagu, sehingga realisasi baru tertahan sampai alokasinya disesuaikan lewat aksi Ubah Anggaran.';
+        }
+
+        return $deskripsi;
+    }
+
     protected function namaTahunKerja(): string
     {
         return KonteksProgramKerja::tahunSlot(static::getResource()::slotTahunKerja())?->name ?? 'tahun kerja ini';
@@ -191,7 +206,7 @@ class ListPengajuanProgramKerjas extends ListRecords
      * Unit kerja yang memenuhi kriteria beserta angka pagunya, untuk kartu peringatan.
      *
      * @param  Closure(PaguUnitKerja): bool  $kriteria
-     * @return array<int, array{nama: string, disetujui: float, batas: float, kelebihan: float}>
+     * @return array<int, array{nama: string, total: float, batas: float, kelebihan: float}>
      */
     protected function daftarUnit(Closure $kriteria): array
     {
@@ -201,9 +216,9 @@ class ListPengajuanProgramKerjas extends ListRecords
         return $pagu
             ->map(fn (PaguUnitKerja $item, int $unitKerjaId): array => [
                 'nama' => $nama[$unitKerjaId] ?? 'Unit kerja',
-                'disetujui' => $item->disetujui,
+                'total' => $item->rencana(),
                 'batas' => $item->batas(),
-                'kelebihan' => $item->kelebihan(),
+                'kelebihan' => $item->kelebihanRencana(),
             ])
             ->sortBy('nama')
             ->values()

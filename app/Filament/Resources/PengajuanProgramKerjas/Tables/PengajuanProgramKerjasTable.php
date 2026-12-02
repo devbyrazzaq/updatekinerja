@@ -10,6 +10,7 @@ use App\Filament\Actions\CaptchaDeleteAction;
 use App\Filament\Actions\CaptchaDeleteBulkAction;
 use App\Filament\Actions\KembalikanPengajuanKeDrafAction;
 use App\Filament\Actions\UbahAlokasiPengajuanAction;
+use App\Filament\Resources\PengajuanProgramKerjas\Pages\ViewPengajuanProgramKerja;
 use App\Models\PengajuanProgramKerja;
 use App\Services\KonteksProgramKerja;
 use App\Services\Notifikasi\NotifikasiVerifikasi;
@@ -97,7 +98,13 @@ class PengajuanProgramKerjasTable
                     ->modalDescription('Pengajuan akan dikirim untuk verifikasi tahap 1 dan tidak dapat diubah sampai ada keputusan, kecuali dikembalikan ke draf sebelum diverifikasi.')
                     ->visible(fn (PengajuanProgramKerja $record, Page $livewire): bool => $livewire::getResource()::currentUserCanAbility('update')
                         && in_array($record->status, [EnumStatusPengajuan::Draft, EnumStatusPengajuan::Revisi], true))
+                    ->disabled(fn (PengajuanProgramKerja $record): bool => $record->alasanTidakDapatDiajukan() !== null)
+                    ->tooltip(fn (PengajuanProgramKerja $record): ?string => $record->alasanTidakDapatDiajukan())
                     ->action(function (PengajuanProgramKerja $record): void {
+                        if (ViewPengajuanProgramKerja::tolakBilaMelebihiPagu($record)) {
+                            return;
+                        }
+
                         $diajukanKembali = $record->status === EnumStatusPengajuan::Revisi;
 
                         $record->update([

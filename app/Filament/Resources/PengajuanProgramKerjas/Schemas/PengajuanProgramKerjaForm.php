@@ -5,6 +5,7 @@ namespace App\Filament\Resources\PengajuanProgramKerjas\Schemas;
 use App\Enums\EnumStatusPengajuan;
 use App\Enums\EnumStatusTahunKerja;
 use App\Filament\Forms\Components\MoneyInput;
+use App\Filament\Forms\StateCasts\MoneyStateCast;
 use App\Filament\Resources\PengajuanProgramKerjas\PengajuanProgramKerjaResource;
 use App\Models\PaguAnggaran;
 use App\Models\PenawaranProgramKerja;
@@ -86,7 +87,7 @@ class PengajuanProgramKerjaForm
                     ->size(TextSize::Large)
                     ->weight(FontWeight::Bold)
                     ->helperText(fn (Get $get): string => static::totalAnggaran($get) <= 0
-                        ? 'Pagu unit kerja pada tahun kerja ini belum ditetapkan. Pengajuan tetap bisa dibuat.'
+                        ? 'Pagu unit kerja pada tahun kerja ini belum ditetapkan. Pengajuan hanya dapat disimpan sebagai draf.'
                         : 'Pagu anggaran unit kerja pada tahun kerja aktif.')
                     ->color(fn (Get $get): ?string => static::totalAnggaran($get) <= 0 ? 'warning' : null),
                 TextEntry::make('dana_dialokasikan')
@@ -112,7 +113,7 @@ class PengajuanProgramKerjaForm
     protected static function formSection(EnumStatusTahunKerja $slot): Section
     {
         return Section::make('Informasi Pengajuan')
-            ->description('Pilih unit kerja lebih dulu, lalu program kerja yang diajukan. Nominal pengajuan boleh melebihi sisa anggaran, tetapi realisasi tidak bisa diajukan selama total pengajuan yang diterima melebihi pagu. Estimasi waktu bersifat opsional, aktivitas dan deskripsi kegiatan wajib diisi.')
+            ->description('Pilih unit kerja lebih dulu, lalu program kerja yang diajukan. Pengajuan hanya dapat diajukan bila nominalnya masih muat dalam sisa pagu; bila melebihi, pengajuan tetap dapat disimpan sebagai draf. Estimasi waktu bersifat opsional, aktivitas dan deskripsi kegiatan wajib diisi.')
             ->columnSpan(1)
             ->schema([
                 Select::make('unit_kerja_id')
@@ -177,7 +178,8 @@ class PengajuanProgramKerjaForm
                 MoneyInput::make('alokasi_anggaran')
                     ->label('Pengajuan Anggaran')
                     ->required()
-                    ->helperText(fn (Get $get, ?PengajuanProgramKerja $record): string => 'Sisa anggaran saat ini: '.static::rupiah(static::sisaUntukPengajuan($get, $record)).'. Nominal di atasnya tetap bisa diajukan.')
+                    ->live(onBlur: true)
+                    ->helperText(fn (Get $get, ?PengajuanProgramKerja $record): string => static::keteranganPaguPengajuan($get, $record))
                     ->columnSpanFull(),
                 Grid::make(2)
                     ->schema([
@@ -602,14 +604,41 @@ class PengajuanProgramKerjaForm
     }
 
     /**
-     * Sisa anggaran bagi pengajuan ini: total pagu dikurangi alokasi pengajuan lain
-     * yang sudah diterima (pengajuan yang sedang diedit tidak ikut dihitung), ditambah
-     * penyesuaian dari laporan realisasi yang selisih anggarannya sudah dituntaskan.
-     * Hanya sebagai informasi — pengajuan boleh melampauinya.
+     * Sisa pagu yang masih dapat diajukan: pagu dan penyesuaiannya dikurangi seluruh
+     * pengajuan lain yang sudah diajukan atau diterima.
      */
-    protected static function sisaUntukPengajuan(Get $get, ?PengajuanProgramKerja $record): float
+    protected static function sisaDapatDiajukan(Get $get, ?PengajuanProgramKerja $record): float
     {
-        return static::totalAnggaran($get) - static::danaDialokasikan($get, $record?->getKey()) + static::penyesuaianRealisasi($get);
+        $unitKerjaId = static::unitKerjaId($get);
+        $tahunKerjaId = static::tahunKerjaId($get);
+
+        if ($unitKerjaId === null || $tahunKerjaId === null) {
+            return 0.0;
+        }
+
+        return static::totalAnggaran($get) + static::penyesuaianRealisasi($get)
+            - PaguUnitKerja::totalTerajukan($unitKerjaId, $tahunKerjaId, $record?->getKey());
+    }
+
+    /**
+     * Keterangan di bawah isian nominal: sisa pagu yang masih dapat diajukan, dan
+     * besar kelebihannya bila nominal yang diisi melampauinya.
+     */
+    protected static function keteranganPaguPengajuan(Get $get, ?PengajuanProgramKerja $record): string
+    {
+        if (static::totalAnggaran($get) <= 0) {
+            return 'Pagu anggaran unit kerja belum ditetapkan, sehingga pengajuan hanya dapat disimpan sebagai draf.';
+        }
+
+        $sisa = static::sisaDapatDiajukan($get, $record);
+        $nominal = (float) (MoneyStateCast::unformat($get('alokasi_anggaran')) ?: 0);
+        $kelebihan = round($nominal - $sisa, 2);
+
+        if ($kelebihan > 0) {
+            return 'Anggaran Anda melebihi pagu sebesar '.static::rupiah($kelebihan).' (sisa pagu yang dapat diajukan '.static::rupiah(max(0.0, $sisa)).'), sehingga hanya dapat disimpan sebagai draf.';
+        }
+
+        return 'Sisa pagu yang dapat diajukan: '.static::rupiah(max(0.0, $sisa)).'.';
     }
 
     /**

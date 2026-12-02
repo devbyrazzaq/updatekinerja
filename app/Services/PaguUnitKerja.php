@@ -22,6 +22,8 @@ use Illuminate\Database\Eloquent\Builder;
  */
 class PaguUnitKerja
 {
+    private ?float $rencana = null;
+
     public function __construct(
         public readonly int $unitKerjaId,
         public readonly int $tahunKerjaId,
@@ -66,13 +68,97 @@ class PaguUnitKerja
      */
     public static function totalDisetujui(int $unitKerjaId, int $tahunKerjaId, ?int $kecualiPengajuanId = null): float
     {
+        return static::totalBerstatus($unitKerjaId, $tahunKerjaId, [EnumStatusPengajuan::Diterima], $kecualiPengajuanId);
+    }
+
+    /**
+     * Total alokasi pengajuan yang sudah masuk alur verifikasi (diajukan atau
+     * diterima). Inilah yang dibandingkan dengan pagu saat sebuah pengajuan hendak
+     * diajukan, sehingga seluruh pengajuan yang beredar selalu muat di dalam pagu.
+     */
+    public static function totalTerajukan(int $unitKerjaId, int $tahunKerjaId, ?int $kecualiPengajuanId = null): float
+    {
+        return static::totalBerstatus(
+            $unitKerjaId,
+            $tahunKerjaId,
+            [EnumStatusPengajuan::Diajukan, EnumStatusPengajuan::Diterima],
+            $kecualiPengajuanId,
+        );
+    }
+
+    /**
+     * Total seluruh rencana anggaran unit kerja: semua pengajuan kecuali yang ditolak,
+     * termasuk draf dan revisi yang belum diajukan.
+     */
+    public static function totalRencana(int $unitKerjaId, int $tahunKerjaId): float
+    {
+        return static::totalBerstatus($unitKerjaId, $tahunKerjaId, [
+            EnumStatusPengajuan::Draft,
+            EnumStatusPengajuan::Revisi,
+            EnumStatusPengajuan::Diajukan,
+            EnumStatusPengajuan::Diterima,
+        ]);
+    }
+
+    /**
+     * @param  array<int, EnumStatusPengajuan>  $statuses
+     */
+    public static function totalBerstatus(int $unitKerjaId, int $tahunKerjaId, array $statuses, ?int $kecualiPengajuanId = null): float
+    {
         return (float) PengajuanProgramKerja::query()
-            ->where('status', EnumStatusPengajuan::Diterima->value)
+            ->whereIn('status', array_map(fn (EnumStatusPengajuan $status): string => $status->value, $statuses))
             ->where('unit_kerja_id', $unitKerjaId)
             ->whereHas('penawaranProgramKerja', fn (Builder $query): Builder => $query
                 ->where('tahun_kerja_id', $tahunKerjaId))
             ->when($kecualiPengajuanId !== null, fn (Builder $query): Builder => $query->whereKeyNot($kecualiPengajuanId))
             ->sum('alokasi_anggaran');
+    }
+
+    /**
+     * Sisa pagu yang masih bisa diajukan: batas dikurangi pengajuan yang sudah
+     * diajukan atau diterima. $kecualiPengajuanId mengeluarkan pengajuan yang sedang
+     * hendak diajukan dari hitungan.
+     */
+    public function sisaDapatDiajukan(?int $kecualiPengajuanId = null): float
+    {
+        return $this->batas() - static::totalTerajukan($this->unitKerjaId, $this->tahunKerjaId, $kecualiPengajuanId);
+    }
+
+    /**
+     * Besar pelampauan pagu bila pengajuan senilai $alokasi diajukan; 0 bila muat.
+     */
+    public function kelebihanBilaDiajukan(float $alokasi, ?int $kecualiPengajuanId = null): float
+    {
+        $kelebihan = round($alokasi - $this->sisaDapatDiajukan($kecualiPengajuanId), 2);
+
+        return max(0.0, $kelebihan);
+    }
+
+    /**
+     * Alasan sebuah pengajuan tidak boleh diajukan karena pagu unit kerjanya, atau
+     * null bila boleh. Pengajuan yang tertahan tetap bisa disimpan sebagai draf.
+     */
+    public static function alasanTidakDapatDiajukan(?int $unitKerjaId, ?int $tahunKerjaId, float $alokasi, ?int $kecualiPengajuanId = null): ?string
+    {
+        if ($unitKerjaId === null || $tahunKerjaId === null) {
+            return null;
+        }
+
+        $pagu = static::hitung($unitKerjaId, $tahunKerjaId);
+
+        if ($pagu->belumDitetapkan()) {
+            return 'Pagu anggaran unit kerja belum ditetapkan, sehingga pengajuan belum dapat diajukan. Pengajuan tetap dapat disimpan sebagai draf.';
+        }
+
+        $kelebihan = $pagu->kelebihanBilaDiajukan($alokasi, $kecualiPengajuanId);
+
+        if ($kelebihan <= 0) {
+            return null;
+        }
+
+        return 'Anggaran yang diajukan melebihi pagu sebesar '.static::rupiah($kelebihan)
+            .' (sisa pagu yang dapat diajukan '.static::rupiah(max(0.0, $pagu->sisaDapatDiajukan($kecualiPengajuanId))).'). '
+            .'Turunkan nominal pengajuan, atau simpan sebagai draf terlebih dahulu.';
     }
 
     /**
@@ -87,6 +173,28 @@ class PaguUnitKerja
     public function sisa(): float
     {
         return $this->batas() - $this->disetujui;
+    }
+
+    /**
+     * Total seluruh rencana anggaran unit ini (lihat totalRencana()), dihitung sekali.
+     */
+    public function rencana(): float
+    {
+        return $this->rencana ??= static::totalRencana($this->unitKerjaId, $this->tahunKerjaId);
+    }
+
+    /**
+     * Seluruh rencana anggaran unit kerja — termasuk draf — melampaui pagunya.
+     */
+    public function rencanaMelebihi(): bool
+    {
+        return ! $this->belumDitetapkan()
+            && round($this->rencana(), 2) > round($this->batas(), 2);
+    }
+
+    public function kelebihanRencana(): float
+    {
+        return max(0.0, $this->rencana() - $this->batas());
     }
 
     public function belumDitetapkan(): bool

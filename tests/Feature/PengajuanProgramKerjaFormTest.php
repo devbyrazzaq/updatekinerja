@@ -330,7 +330,7 @@ class PengajuanProgramKerjaFormTest extends TestCase
      * Pengajuan hanyalah usulan, sehingga nominalnya boleh melampaui sisa pagu.
      * Pagu baru mengikat saat realisasi diajukan.
      */
-    public function test_alokasi_melebihi_sisa_anggaran_tetap_bisa_diajukan(): void
+    public function test_alokasi_melebihi_sisa_pagu_tidak_dapat_diajukan_tetapi_bisa_disimpan_sebagai_draf(): void
     {
         PaguAnggaran::create([
             'tahun_kerja_id' => $this->tahunKerja->id,
@@ -340,51 +340,101 @@ class PengajuanProgramKerjaFormTest extends TestCase
 
         $penawaran = $this->seedPenawaran();
 
-        PengajuanProgramKerja::create([
+        // Pengajuan diterima dan yang masih menunggu verifikasi sama-sama memakai pagu.
+        foreach ([[3_000_000, EnumStatusPengajuan::Diterima], [1_000_000, EnumStatusPengajuan::Diajukan]] as [$alokasi, $status]) {
+            PengajuanProgramKerja::create([
+                'penawaran_program_kerja_id' => $penawaran->id,
+                'unit_kerja_id' => $this->unit->id,
+                'alokasi_anggaran' => $alokasi,
+                'status' => $status->value,
+            ]);
+        }
+
+        $isian = [
             'penawaran_program_kerja_id' => $penawaran->id,
             'unit_kerja_id' => $this->unit->id,
-            'alokasi_anggaran' => 4_000_000,
-            'status' => EnumStatusPengajuan::Diterima->value,
+            'alokasi_anggaran' => 7_000_000,
+            'aktifitas' => 'Penyusunan proposal riset.',
+            'deskripsi_kegiatan' => '<p>Rencana kegiatan.</p>',
+        ];
+
+        // Sisa pagu yang dapat diajukan = 10jt - 4jt = 6jt; pengajuan 7jt lebih 1jt.
+        Livewire::test(CreatePengajuanProgramKerja::class)
+            ->fillForm($isian)
+            ->assertSee('Anggaran Anda melebihi pagu sebesar Rp 1.000.000')
+            ->call('create')
+            ->assertNotified('Pengajuan belum dapat diajukan');
+
+        $this->assertDatabaseMissing(PengajuanProgramKerja::class, ['alokasi_anggaran' => 7_000_000]);
+
+        Livewire::test(CreatePengajuanProgramKerja::class)
+            ->fillForm($isian)
+            ->call('createAsDraft')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas(PengajuanProgramKerja::class, [
+            'alokasi_anggaran' => 7_000_000,
+            'status' => EnumStatusPengajuan::Draft->value,
+        ]);
+    }
+
+    public function test_alokasi_dalam_sisa_pagu_dapat_diajukan(): void
+    {
+        PaguAnggaran::create([
+            'tahun_kerja_id' => $this->tahunKerja->id,
+            'unit_kerja_id' => $this->unit->id,
+            'amount' => 10_000_000,
         ]);
 
-        // Sisa anggaran = 10jt - 4jt = 6jt, tetapi pengajuan 7jt tetap tersimpan.
+        $penawaran = $this->seedPenawaran();
+
         Livewire::test(CreatePengajuanProgramKerja::class)
             ->fillForm([
                 'penawaran_program_kerja_id' => $penawaran->id,
                 'unit_kerja_id' => $this->unit->id,
-                'alokasi_anggaran' => 7_000_000,
+                'alokasi_anggaran' => 6_000_000,
                 'aktifitas' => 'Penyusunan proposal riset.',
                 'deskripsi_kegiatan' => '<p>Rencana kegiatan.</p>',
             ])
-            ->assertSee('Sisa anggaran saat ini: Rp 6.000.000')
+            ->assertSee('Sisa pagu yang dapat diajukan: Rp 10.000.000')
             ->call('create')
             ->assertHasNoFormErrors();
 
         $this->assertDatabaseHas(PengajuanProgramKerja::class, [
-            'penawaran_program_kerja_id' => $penawaran->id,
-            'alokasi_anggaran' => 7_000_000,
+            'alokasi_anggaran' => 6_000_000,
+            'status' => EnumStatusPengajuan::Diajukan->value,
         ]);
     }
 
-    public function test_pengajuan_tetap_bisa_dibuat_saat_pagu_belum_ditetapkan(): void
+    public function test_pengajuan_tanpa_pagu_hanya_dapat_disimpan_sebagai_draf(): void
     {
         $penawaran = $this->seedPenawaran();
 
+        $isian = [
+            'penawaran_program_kerja_id' => $penawaran->id,
+            'unit_kerja_id' => $this->unit->id,
+            'alokasi_anggaran' => 3_000_000,
+            'aktifitas' => 'Penyusunan proposal riset.',
+            'deskripsi_kegiatan' => '<p>Rencana kegiatan.</p>',
+        ];
+
         Livewire::test(CreatePengajuanProgramKerja::class)
-            ->assertSee('Pagu unit kerja pada tahun kerja ini belum ditetapkan.')
-            ->fillForm([
-                'penawaran_program_kerja_id' => $penawaran->id,
-                'unit_kerja_id' => $this->unit->id,
-                'alokasi_anggaran' => 3_000_000,
-                'aktifitas' => 'Penyusunan proposal riset.',
-                'deskripsi_kegiatan' => '<p>Rencana kegiatan.</p>',
-            ])
+            ->assertSee('Pengajuan hanya dapat disimpan sebagai draf.')
+            ->fillForm($isian)
             ->call('create')
+            ->assertNotified('Pengajuan belum dapat diajukan');
+
+        $this->assertDatabaseCount(PengajuanProgramKerja::class, 0);
+
+        Livewire::test(CreatePengajuanProgramKerja::class)
+            ->fillForm($isian)
+            ->call('createAsDraft')
             ->assertHasNoFormErrors();
 
         $this->assertDatabaseHas(PengajuanProgramKerja::class, [
             'penawaran_program_kerja_id' => $penawaran->id,
             'alokasi_anggaran' => 3_000_000,
+            'status' => EnumStatusPengajuan::Draft->value,
         ]);
     }
 
@@ -433,7 +483,7 @@ class PengajuanProgramKerjaFormTest extends TestCase
                 'penawaran_program_kerja_id' => $penawaranPerencanaan->id,
                 'unit_kerja_id' => $this->unit->id,
             ])
-            ->assertSee('Sisa anggaran saat ini: Rp 5.000.000')
+            ->assertSee('Sisa pagu yang dapat diajukan: Rp 5.000.000')
             ->assertDontSee('Rp 100.000.000');
 
         Livewire::test(CreatePerencanaanPengajuanProgramKerja::class)
@@ -525,6 +575,7 @@ class PengajuanProgramKerjaFormTest extends TestCase
 
     public function test_aksi_ajukan_muncul_dan_mengubah_draf_menjadi_diajukan(): void
     {
+        $this->tetapkanPagu();
         $penawaran = $this->seedPenawaran();
 
         $pengajuan = PengajuanProgramKerja::create([
@@ -636,7 +687,9 @@ class PengajuanProgramKerjaFormTest extends TestCase
 
         Livewire::test(ListVerifikasiPengajuans::class)
             ->assertCanSeeTableRecords([$pengajuan])
-            ->assertTableColumnStateSet('aktifitas', 'Seminar hasil riset dosen', $pengajuan);
+            ->assertTableColumnHasDescription('penawaranProgramKerja.name', 'Seminar hasil riset dosen', $pengajuan)
+            ->searchTable('Seminar hasil')
+            ->assertCanSeeTableRecords([$pengajuan]);
 
         Livewire::test(ViewVerifikasiPengajuan::class, ['record' => $pengajuan->getRouteKey()])
             ->assertSee('Seminar hasil riset dosen');
@@ -856,19 +909,16 @@ class PengajuanProgramKerjaFormTest extends TestCase
             ->assertSee('TA 2026');
     }
 
-    public function test_verifikasi_pengajuan_tanpa_filter_tahun_kerja_dan_tanggal_native(): void
+    public function test_verifikasi_pengajuan_hanya_memakai_filter_unit_kerja(): void
     {
         $tabel = Livewire::test(ListVerifikasiPengajuans::class)->instance()->getTable();
 
-        $this->assertNull($tabel->getFilter('tahun_kerja_id'));
-
-        $isian = $tabel->getFilter('waktu_pengajuan')->getSchemaComponents();
-
-        $this->assertTrue(collect($isian)->every(fn ($komponen): bool => $komponen->isNative()));
+        $this->assertSame(['unit_kerja_id'], array_keys($tabel->getFilters()));
     }
 
     public function test_verifikasi_massal_menyetujui_pengajuan_yang_menunggu(): void
     {
+        $this->tetapkanPagu();
         $penawaran = $this->seedPenawaran();
 
         $menungguA = $this->buatPengajuan($penawaran, EnumStatusPengajuan::Diajukan);
@@ -887,6 +937,7 @@ class PengajuanProgramKerjaFormTest extends TestCase
 
     public function test_verifikasi_massal_melewati_pengajuan_yang_sudah_diputuskan(): void
     {
+        $this->tetapkanPagu();
         $penawaran = $this->seedPenawaran();
 
         $menunggu = $this->buatPengajuan($penawaran, EnumStatusPengajuan::Diajukan);
@@ -915,6 +966,15 @@ class PengajuanProgramKerjaFormTest extends TestCase
             ->assertHasFormErrors(['catatan']);
 
         $this->assertSame(EnumStatusPengajuan::Diajukan, $pengajuan->refresh()->status);
+    }
+
+    protected function tetapkanPagu(float $amount = 10_000_000): PaguAnggaran
+    {
+        return PaguAnggaran::create([
+            'tahun_kerja_id' => $this->tahunKerja->id,
+            'unit_kerja_id' => $this->unit->id,
+            'amount' => $amount,
+        ]);
     }
 
     protected function buatPengajuan(PenawaranProgramKerja $penawaran, EnumStatusPengajuan $status): PengajuanProgramKerja

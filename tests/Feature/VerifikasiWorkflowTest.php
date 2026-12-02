@@ -18,6 +18,7 @@ use App\Models\Bank;
 use App\Models\Bidang;
 use App\Models\JadwalPencairan;
 use App\Models\Kategori;
+use App\Models\PaguAnggaran;
 use App\Models\PenawaranProgramKerja;
 use App\Models\PengajuanProgramKerja;
 use App\Models\Periode;
@@ -57,6 +58,8 @@ class VerifikasiWorkflowTest extends TestCase
             'name' => 'Workshop',
             'is_active' => true,
         ]);
+
+        PaguAnggaran::create(['tahun_kerja_id' => $tahunKerja->id, 'unit_kerja_id' => $unit->id, 'amount' => 50000000]);
 
         // 1. Pengajuan diajukan
         $pengajuan = PengajuanProgramKerja::create([

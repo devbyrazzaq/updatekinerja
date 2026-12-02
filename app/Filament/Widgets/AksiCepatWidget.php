@@ -15,11 +15,13 @@ use App\Filament\Resources\RealisasiProgramKerjas\RealisasiProgramKerjaResource;
 use App\Filament\Resources\RealisasiProgramKerjas\Schemas\RealisasiProgramKerjaForm;
 use App\Filament\Widgets\Concerns\HasWidgetAuthorization;
 use App\Models\Pemasukan;
+use App\Models\PenawaranProgramKerja;
 use App\Models\PengajuanProgramKerja;
 use App\Models\RealisasiProgramKerja;
 use App\Models\TahunKerja;
 use App\Models\UnitKerja;
 use App\Services\KonteksProgramKerja;
+use App\Services\PaguUnitKerja;
 use App\Services\PermissionRegistrar;
 use App\Services\UnitKerjaAktif;
 use Filament\Actions\Action;
@@ -76,14 +78,32 @@ class AksiCepatWidget extends Widget implements HasActions, HasSchemas
             ->visible(fn (): bool => PengajuanProgramKerjaResource::canCreate())
             ->model(PengajuanProgramKerja::class)
             ->schema(fn (Schema $schema): Schema => PengajuanProgramKerjaForm::configure($schema))
+            // Bila melampaui pagu, pengajuan tetap tersimpan tetapi sebagai draf.
             ->action(function (array $data): void {
+                $alasan = PaguUnitKerja::alasanTidakDapatDiajukan(
+                    filled($data['unit_kerja_id'] ?? null) ? (int) $data['unit_kerja_id'] : null,
+                    ($tahunKerjaId = PenawaranProgramKerja::query()->whereKey($data['penawaran_program_kerja_id'] ?? null)->value('tahun_kerja_id')) !== null ? (int) $tahunKerjaId : null,
+                    (float) ($data['alokasi_anggaran'] ?? 0),
+                );
+
                 $pengajuan = PengajuanProgramKerja::create([
                     ...$data,
                     'user_id' => $data['user_id'] ?? auth()->id(),
-                    'status' => EnumStatusPengajuan::Diajukan->value,
+                    'status' => ($alasan === null ? EnumStatusPengajuan::Diajukan : EnumStatusPengajuan::Draft)->value,
                 ]);
 
                 $pengajuan->catatLog($pengajuan->status, $pengajuan->user_id);
+
+                if ($alasan !== null) {
+                    Notification::make()
+                        ->title('Pengajuan disimpan sebagai draf')
+                        ->body($alasan)
+                        ->warning()
+                        ->persistent()
+                        ->send();
+
+                    return;
+                }
 
                 Notification::make()
                     ->title('Pengajuan berhasil diajukan')

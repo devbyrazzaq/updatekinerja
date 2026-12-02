@@ -221,6 +221,71 @@ class PengajuanProgramKerja extends Model
     }
 
     /**
+     * Persetujuan hanya bisa dibatalkan pada pengajuan yang sudah diterima dan belum
+     * dipakai realisasi yang masih hidup. Realisasi yang ditolak atau dibatalkan tidak
+     * menghalangi karena tidak lagi bergantung pada pengajuan ini.
+     */
+    public function dapatDibatalkanPersetujuannya(): bool
+    {
+        return $this->status === EnumStatusPengajuan::Diterima
+            && ! $this->punyaRealisasiAktif();
+    }
+
+    /**
+     * Realisasi yang masih bergantung pada pengajuan ini, termasuk drafnya.
+     */
+    public function punyaRealisasiAktif(): bool
+    {
+        return $this->realisasiProgramKerjas()
+            ->whereNotIn('status', [
+                EnumStatusRealisasi::Ditolak->value,
+                EnumStatusRealisasi::Dibatalkan->value,
+            ])
+            ->exists();
+    }
+
+    /**
+     * Membatalkan persetujuan verifikator: pengajuan kembali berstatus diajukan
+     * sehingga masuk lagi ke antrean verifikasi, dan jejak keputusan sebelumnya
+     * dikosongkan. Riwayat keputusan itu tetap ada di log. Mengembalikan false bila
+     * pengajuan sudah tidak memenuhi syarat, mis. keburu dibuatkan realisasi.
+     */
+    public function batalkanPersetujuan(?int $userId, string $alasan): bool
+    {
+        $this->refresh();
+
+        if (! $this->dapatDibatalkanPersetujuannya()) {
+            return false;
+        }
+
+        $this->update([
+            'status' => EnumStatusPengajuan::Diajukan,
+            'catatan_verifikasi' => null,
+            'verifikator_id' => null,
+            'diverifikasi_at' => null,
+        ]);
+
+        $aktor = ($userId !== null ? User::find($userId)?->name : null) ?? 'Sistem';
+        $program = $this->penawaranProgramKerja?->name ?? 'program kerja';
+        $waktu = Carbon::now()->locale('id');
+        $waktuTeks = $waktu->translatedFormat('d F Y').' pukul '.$waktu->format('H.i');
+
+        $this->logs()->create([
+            'user_id' => $userId,
+            'status' => EnumStatusPengajuan::Diajukan,
+            'description' => "{$aktor} membatalkan persetujuan pengajuan program kerja \"{$program}\" pada {$waktuTeks} sehingga pengajuan kembali menunggu verifikasi. Alasan: {$alasan}",
+            'properties' => [
+                'program_kerja' => $program,
+                'unit_kerja' => $this->unitKerja?->name,
+                'aktor' => $aktor,
+                'catatan' => $alasan,
+            ],
+        ]);
+
+        return true;
+    }
+
+    /**
      * Label manusiawi untuk tiap kolom yang perubahannya dicatat pada log.
      *
      * @var array<string, string>
@@ -327,6 +392,88 @@ class PengajuanProgramKerja extends Model
     public function statusPagu(): ?EnumStatusPagu
     {
         return PaguUnitKerja::untukPengajuan($this)?->statusUntuk($this);
+    }
+
+    /**
+     * Alasan pengajuan ini belum boleh diajukan (atau diajukan kembali) karena pagu
+     * unit kerjanya belum ditetapkan atau akan terlampaui. Null bila boleh diajukan.
+     */
+    public function alasanTidakDapatDiajukan(): ?string
+    {
+        // Dihitung sekali per instance: tombol Ajukan memakainya untuk disabled
+        // sekaligus tooltip pada setiap baris tabel.
+        return once(fn (): ?string => PaguUnitKerja::alasanTidakDapatDiajukan(
+            $this->unit_kerja_id !== null ? (int) $this->unit_kerja_id : null,
+            ($tahunKerjaId = $this->penawaranProgramKerja?->tahun_kerja_id) !== null ? (int) $tahunKerjaId : null,
+            (float) $this->alokasi_anggaran,
+            $this->getKey(),
+        ));
+    }
+
+    /**
+     * Mengembalikan pengajuan ke draf karena pagu unit kerjanya belum ditetapkan atau
+     * terlampaui, dari status apa pun selain ditolak. Jejak verifikasi dikosongkan
+     * agar pengajuan keluar dari antrean verifikasi, sedangkan riwayatnya tetap di log.
+     * Mengembalikan false bila pengajuan sudah draf/ditolak atau sudah dipakai
+     * realisasi yang masih hidup.
+     */
+    public function kembalikanKeDrafKarenaPagu(?int $userId, ?string $alasan = null): bool
+    {
+        if (in_array($this->status, [EnumStatusPengajuan::Draft, EnumStatusPengajuan::Ditolak], true)
+            || $this->punyaRealisasiAktif()) {
+            return false;
+        }
+
+        $this->update([
+            'status' => EnumStatusPengajuan::Draft,
+            'catatan_verifikasi' => null,
+            'verifikator_id' => null,
+            'diverifikasi_at' => null,
+        ]);
+
+        $aktor = ($userId !== null ? User::find($userId)?->name : null) ?? 'Sistem';
+        $program = $this->penawaranProgramKerja?->name ?? 'program kerja';
+        $waktu = Carbon::now()->locale('id');
+        $waktuTeks = $waktu->translatedFormat('d F Y').' pukul '.$waktu->format('H.i');
+
+        $deskripsi = "{$aktor} mengembalikan pengajuan program kerja \"{$program}\" ke tahap draf pada {$waktuTeks} karena pagu anggaran unit kerja belum ditetapkan atau terlampaui.";
+
+        if (filled($alasan)) {
+            $deskripsi .= " Catatan: {$alasan}";
+        }
+
+        $this->logs()->create([
+            'user_id' => $userId,
+            'status' => EnumStatusPengajuan::Draft,
+            'description' => $deskripsi,
+            'properties' => [
+                'program_kerja' => $program,
+                'unit_kerja' => $this->unitKerja?->name,
+                'aktor' => $aktor,
+                'catatan' => filled($alasan) ? $alasan : null,
+            ],
+        ]);
+
+        return true;
+    }
+
+    /**
+     * Alasan pengajuan ini terkunci dari verifikasi karena pagu unit kerjanya: pagu
+     * belum ditetapkan, atau pengajuan akan melampaui sisa pagu bila diterima. Null
+     * bila pengajuan boleh diverifikasi. Dihitung sekali per instance karena dipakai
+     * berulang oleh tombol verifikasi (disabled + tooltip) pada setiap baris tabel.
+     */
+    public function alasanVerifikasiTerkunciPagu(): ?string
+    {
+        return once(function (): ?string {
+            $pagu = PaguUnitKerja::untukPengajuan($this);
+
+            return match ($pagu?->statusUntuk($this)) {
+                EnumStatusPagu::BelumDitetapkan => 'Pagu anggaran unit kerja belum ditetapkan, pengajuan ini tidak dapat diverifikasi.',
+                EnumStatusPagu::MelebihiSisaPagu => 'Pengajuan melebihi sisa pagu anggaran unit kerja (sisa '.PaguUnitKerja::rupiah(max(0.0, $pagu->sisa())).'), pengajuan ini tidak dapat diverifikasi.',
+                default => null,
+            };
+        });
     }
 
     /**

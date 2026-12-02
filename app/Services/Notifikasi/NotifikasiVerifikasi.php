@@ -80,6 +80,52 @@ class NotifikasiVerifikasi
     }
 
     /**
+     * Verifikator membatalkan persetujuan pengajuan sehingga pengajuan kembali
+     * menunggu verifikasi. Memberi tahu pengaju asli.
+     */
+    public function pengajuanPersetujuanDibatalkan(PengajuanProgramKerja $record, ?string $alasan): void
+    {
+        $program = $record->penawaranProgramKerja?->name ?? 'program kerja';
+
+        $notifikasi = Notification::make()
+            ->icon('heroicon-o-arrow-uturn-left')
+            ->color('warning')
+            ->title('Persetujuan pengajuan dibatalkan')
+            ->body($this->badanRevisi("Persetujuan pengajuan \"{$program}\" dibatalkan dan pengajuan kembali menunggu verifikasi.", $alasan))
+            ->actions([
+                Action::make('lihat')
+                    ->label('Lihat')
+                    ->url(PengajuanProgramKerjaResource::getUrl('view', ['record' => $record]))
+                    ->markAsRead(),
+            ]);
+
+        $this->kirim($this->aturan->pengajuPengajuan($record), $notifikasi);
+    }
+
+    /**
+     * Pengajuan dikembalikan ke draf oleh verifikator karena pagu unit kerjanya belum
+     * ditetapkan atau terlampaui. Memberi tahu pengaju asli.
+     */
+    public function pengajuanDikembalikanKarenaPagu(PengajuanProgramKerja $record, ?string $catatan): void
+    {
+        $program = $record->penawaranProgramKerja?->name ?? 'program kerja';
+
+        $notifikasi = Notification::make()
+            ->icon('heroicon-o-arrow-uturn-left')
+            ->color('warning')
+            ->title('Pengajuan dikembalikan ke draf')
+            ->body($this->badanRevisi("Pengajuan \"{$program}\" dikembalikan ke draf karena pagu anggaran unit kerja belum ditetapkan atau terlampaui. Sesuaikan nominalnya, lalu ajukan kembali.", $catatan))
+            ->actions([
+                Action::make('lihat')
+                    ->label('Lihat')
+                    ->url(PengajuanProgramKerjaResource::getUrl('view', ['record' => $record]))
+                    ->markAsRead(),
+            ]);
+
+        $this->kirim($this->aturan->pengajuPengajuan($record), $notifikasi);
+    }
+
+    /**
      * Realisasi diajukan atau diajukan kembali setelah revisi. Memberi tahu verifikator
      * tahap awal realisasi.
      */

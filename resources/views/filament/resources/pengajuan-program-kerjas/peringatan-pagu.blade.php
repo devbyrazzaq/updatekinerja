@@ -10,7 +10,7 @@
      @var string $deskripsi
      @var 'danger'|'warning' $warna
      @var string $icon
-     @var array<int, array{nama: string, disetujui: float, batas: float, kelebihan: float}> $unit --}}
+     @var array<int, array{nama: string, total: float, batas: float, kelebihan: float}> $unit --}}
 @php
     $gaya = match ($warna) {
         'danger' => [
@@ -55,7 +55,7 @@
                 @php($item = $unit[0])
                 <dl class="grid grid-cols-3 divide-x rounded-xl bg-white/80 ring-1 dark:bg-gray-900/60 {{ $gaya['baris'] }} divide-danger-600/10 dark:divide-danger-400/15">
                     @foreach ([
-                        'Diterima' => [$item['disetujui'], 'text-gray-950 dark:text-white'],
+                        'Total Pengajuan' => [$item['total'], 'text-gray-950 dark:text-white'],
                         'Pagu' => [$item['batas'], 'text-gray-950 dark:text-white'],
                         'Kelebihan' => [$item['kelebihan'], 'text-danger-600 dark:text-danger-400'],
                     ] as $sebutan => [$nominal, $warnaNilai])
@@ -79,12 +79,12 @@
                             <div class="h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-white/10">
                                 <div
                                     class="h-full rounded-full {{ $gaya['bilah'] }}"
-                                    style="width: {{ $item['disetujui'] > 0 ? number_format(min(100, max(0, $item['batas']) / $item['disetujui'] * 100), 2, '.', '') : 0 }}%"
+                                    style="width: {{ $item['total'] > 0 ? number_format(min(100, max(0, $item['batas']) / $item['total'] * 100), 2, '.', '') : 0 }}%"
                                 ></div>
                             </div>
 
                             <p class="text-xs text-gray-500 dark:text-gray-400">
-                                Diterima <span class="font-medium text-gray-950 dark:text-white">{{ $rupiah($item['disetujui']) }}</span>
+                                Total pengajuan <span class="font-medium text-gray-950 dark:text-white">{{ $rupiah($item['total']) }}</span>
                                 dari pagu <span class="font-medium text-gray-950 dark:text-white">{{ $rupiah($item['batas']) }}</span>
                             </p>
                         </li>

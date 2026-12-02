@@ -42,6 +42,8 @@ class ViewVerifikasiPengajuan extends ViewRecord
                 ->icon('heroicon-o-check-circle')
                 ->color('success')
                 ->visible(fn (): bool => $this->dapatDiverifikasi())
+                ->disabled(fn (): bool => $this->alasanTerkunciPagu() !== null)
+                ->tooltip(fn (): ?string => $this->alasanTerkunciPagu())
                 ->requiresConfirmation()
                 ->modalHeading('Terima Pengajuan')
                 ->modalDescription('Yakin ingin menerima pengajuan ini? Pengajuan akan disetujui dan tidak dapat diubah kembali.')
@@ -52,6 +54,8 @@ class ViewVerifikasiPengajuan extends ViewRecord
                 ->icon('heroicon-o-pencil-square')
                 ->color('warning')
                 ->visible(fn (): bool => $this->dapatDiverifikasi())
+                ->disabled(fn (): bool => $this->alasanTerkunciPagu() !== null)
+                ->tooltip(fn (): ?string => $this->alasanTerkunciPagu())
                 ->requiresConfirmation()
                 ->modalHeading('Minta Revisi')
                 ->modalDescription('Pengaju akan diminta memperbaiki pengajuan sesuai catatan berikut.')
@@ -73,6 +77,17 @@ class ViewVerifikasiPengajuan extends ViewRecord
     {
         return static::getResource()::currentUserCanVerify()
             && static::getResource()::isPendingAtStage($this->getRecord());
+    }
+
+    /**
+     * Alasan pengajuan tidak dapat diverifikasi karena pagu unit kerjanya, atau null.
+     */
+    protected function alasanTerkunciPagu(): ?string
+    {
+        /** @var PengajuanProgramKerja $record */
+        $record = $this->getRecord();
+
+        return $record->alasanVerifikasiTerkunciPagu();
     }
 
     /**

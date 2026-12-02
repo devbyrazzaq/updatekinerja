@@ -96,20 +96,20 @@ class VerifikasiTableFilterTest extends TestCase
         return $realisasi->refresh();
     }
 
-    public function test_verifikasi_pengajuan_disaring_unit_kerja_dan_rentang_waktu(): void
+    public function test_verifikasi_pengajuan_hanya_disaring_unit_kerja(): void
     {
         $lama = $this->pengajuan($this->unitA, '2026-01-10 08:00:00');
         $baru = $this->pengajuan($this->unitB, '2026-03-20 08:00:00');
 
-        Livewire::test(ListVerifikasiPengajuans::class)
+        $halaman = Livewire::test(ListVerifikasiPengajuans::class)
             ->assertCanSeeTableRecords([$lama, $baru])
             ->filterTable('unit_kerja_id', $this->unitA->id)
             ->assertCanSeeTableRecords([$lama])
             ->assertCanNotSeeTableRecords([$baru])
             ->resetTableFilters()
-            ->filterTable('waktu_pengajuan', ['dari' => '2026-03-01', 'sampai' => '2026-03-31'])
-            ->assertCanSeeTableRecords([$baru])
-            ->assertCanNotSeeTableRecords([$lama]);
+            ->assertCanSeeTableRecords([$lama, $baru]);
+
+        $this->assertNull($halaman->instance()->getTable()->getFilter('waktu_pengajuan'));
     }
 
     public function test_verifikasi_pengajuan_menampilkan_keterangan_filter_unit_kerja(): void
@@ -151,11 +151,13 @@ class VerifikasiTableFilterTest extends TestCase
 
     public function test_rentang_waktu_inklusif_pada_kedua_ujungnya(): void
     {
-        $pengajuan = $this->pengajuan($this->unitA, '2026-02-15 23:30:00');
+        // Verifikasi Pengajuan hanya disaring per unit kerja, jadi perilaku bersama
+        // penyaring waktu diuji lewat tahap Biro Keuangan.
+        $realisasi = $this->realisasi($this->unitA, '2026-02-15 23:30:00', ['status' => EnumStatusRealisasi::VerifikasiKeuangan]);
 
-        Livewire::test(ListVerifikasiPengajuans::class)
+        Livewire::test(ListVerifikasiBiroKeuangans::class)
             ->filterTable('waktu_pengajuan', ['dari' => '2026-02-15', 'sampai' => '2026-02-15'])
-            ->assertCanSeeTableRecords([$pengajuan]);
+            ->assertCanSeeTableRecords([$realisasi]);
     }
 
     public function test_verifikasi_rektor_dan_wakil_rektor_disaring_unit_kerja_pengaju(): void

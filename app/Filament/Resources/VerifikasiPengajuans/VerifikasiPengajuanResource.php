@@ -25,7 +25,9 @@ use UnitEnum;
 class VerifikasiPengajuanResource extends Resource
 {
     use HasResourceAuthorization;
-    use HasVerificationStageScopes;
+    use HasVerificationStageScopes {
+        applyStageScope as protected applyVerificationStageScope;
+    }
 
     protected static ?string $model = PengajuanProgramKerja::class;
 
@@ -87,12 +89,38 @@ class VerifikasiPengajuanResource extends Resource
             "view_any_{$prefix}" => 'Lihat Semua',
             "view_{$prefix}" => 'Lihat Detail',
             "verifikasi_{$prefix}" => 'Verifikasi Pengajuan',
+            "reset_{$prefix}" => 'Reset Pengajuan Melebihi Pagu',
         ];
     }
 
     public static function currentUserCanVerify(): bool
     {
         return static::currentUserCan(static::getPermissionName('verifikasi'));
+    }
+
+    public static function currentUserCanReset(): bool
+    {
+        return static::currentUserCan(static::getPermissionName('reset'));
+    }
+
+    /**
+     * Selain record tahap verifikasi, menu ini juga memuat draf pengajuan seluruh biro
+     * untuk tab "Rancangan Biro" — hanya untuk dilihat, tanpa aksi verifikasi.
+     */
+    public static function applyStageScope(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $query): Builder => static::applyVerificationStageScope($query)
+            ->orWhere('status', EnumStatusPengajuan::Draft->value));
+    }
+
+    public static function applyDraftScope(Builder $query): Builder
+    {
+        return $query->where('status', EnumStatusPengajuan::Draft->value);
+    }
+
+    public static function draftStageQuery(): Builder
+    {
+        return static::applyDraftScope(static::getEloquentQuery());
     }
 
     public static function canCreate(): bool

@@ -31,9 +31,9 @@ enum EnumStatusPagu: string implements HasColor, HasDescription, HasLabel
     public function getDescription(): string
     {
         return match ($this) {
-            self::BelumDitetapkan => 'Pagu unit kerja pada tahun kerja ini masih Rp 0. Pengajuan tetap bisa diproses, tetapi realisasi tidak bisa diajukan selama pengajuan yang diterima melebihi pagu.',
+            self::BelumDitetapkan => 'Pagu unit kerja pada tahun kerja ini masih Rp 0, sehingga pengajuan belum dapat diverifikasi sampai pagu ditetapkan.',
             self::MelebihiPagu => 'Total pengajuan yang diterima melebihi pagu unit kerja, sehingga realisasi tidak bisa diajukan. Sesuaikan alokasi anggaran pengajuan atau minta pimpinan menyesuaikan pagu.',
-            self::MelebihiSisaPagu => 'Bila diterima, total pengajuan yang diterima akan melebihi pagu unit kerja dan realisasi unit kerja ini tidak bisa diajukan.',
+            self::MelebihiSisaPagu => 'Bila diterima, total pengajuan yang diterima akan melebihi pagu unit kerja, sehingga pengajuan belum dapat diverifikasi. Sesuaikan alokasi anggaran pengajuan atau minta pimpinan menyesuaikan pagu.',
             self::SesuaiPagu => 'Pengajuan masih berada di dalam pagu unit kerja.',
         };
     }

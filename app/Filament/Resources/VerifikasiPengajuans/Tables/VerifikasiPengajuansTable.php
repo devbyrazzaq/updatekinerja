@@ -4,6 +4,8 @@ namespace App\Filament\Resources\VerifikasiPengajuans\Tables;
 
 use App\Enums\EnumHasilVerifikasi;
 use App\Enums\EnumStatusPengajuan;
+use App\Filament\Actions\BatalkanPersetujuanPengajuanAction;
+use App\Filament\Actions\BatalkanPersetujuanPengajuanBulkAction;
 use App\Filament\Resources\Concerns\HasVerificationTableFilters;
 use App\Filament\Resources\VerifikasiPengajuans\VerifikasiPengajuanResource;
 use App\Models\PengajuanProgramKerja;
@@ -13,12 +15,15 @@ use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\ViewAction;
-use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\RichEditor;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Notifications\Notification;
+use Filament\Resources\Pages\Page;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 class VerifikasiPengajuansTable
@@ -41,23 +46,21 @@ class VerifikasiPengajuansTable
             ->columns([
                 TextColumn::make('penawaranProgramKerja.name')
                     ->label('Program Kerja')
-                    ->searchable()
-                    ->wrap(),
-                TextColumn::make('aktifitas')
-                    ->label('Aktivitas')
-                    ->searchable()
-                    ->placeholder('-')
+                    // Aktivitas ditampilkan sebagai keterangan di bawah nama program
+                    // kerjanya, dan ikut dicari lewat kolom yang sama.
+                    ->description(fn (PengajuanProgramKerja $record): ?string => filled($record->aktifitas) ? $record->aktifitas : null)
+                    ->searchable(query: fn (Builder $query, string $search): Builder => $query->where(fn (Builder $query): Builder => $query
+                        ->whereHas('penawaranProgramKerja', fn (Builder $penawaran): Builder => $penawaran->where('name', 'like', "%{$search}%"))
+                        ->orWhere('aktifitas', 'like', "%{$search}%")))
                     ->wrap(),
                 TextColumn::make('unitKerja.name')
                     ->label('Unit Kerja')
+                    ->description(fn (PengajuanProgramKerja $record): ?string => filled($record->user?->name) ? 'Diajukan oleh '.$record->user->name : null)
                     ->searchable(),
                 TextColumn::make('alokasi_anggaran')
                     ->label('Pengajuan Anggaran')
                     ->money('IDR')
                     ->sortable(),
-                TextColumn::make('user.name')
-                    ->label('Pengaju')
-                    ->toggleable(),
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
@@ -75,20 +78,27 @@ class VerifikasiPengajuansTable
             ])
             ->filters([
                 static::unitKerjaFilter(),
-                static::waktuPengajuanFilter(native: true),
             ])
+            // Form penyaring ditampilkan halaman di section tersendiri di bawah widget
+            // (lihat ListVerifikasiPengajuans::content()), bukan di dalam tabel.
+            ->filtersLayout(FiltersLayout::Hidden)
+            ->filtersFormColumns(1)
+            ->deferFilters(false)
             ->recordActions([
                 Action::make('verifikasi')
                     ->label('Verifikasi')
                     ->icon('heroicon-o-check-badge')
                     ->color('primary')
                     ->visible(fn (PengajuanProgramKerja $record): bool => $resource::currentUserCanVerify() && $resource::isPendingAtStage($record))
+                    ->disabled(fn (PengajuanProgramKerja $record): bool => $record->alasanVerifikasiTerkunciPagu() !== null)
+                    ->tooltip(fn (PengajuanProgramKerja $record): ?string => $record->alasanVerifikasiTerkunciPagu())
                     ->schema(static::skemaVerifikasi())
                     ->action(function (array $data, PengajuanProgramKerja $record): void {
                         static::simpanVerifikasi($record, $data);
 
                         Notification::make()->title('Verifikasi tersimpan')->success()->send();
                     }),
+                BatalkanPersetujuanPengajuanAction::make(),
                 ActionGroup::make([
                     ViewAction::make()->label('Detail'),
                 ]),
@@ -99,26 +109,47 @@ class VerifikasiPengajuansTable
                         ->label('Verifikasi Terpilih')
                         ->icon('heroicon-o-check-badge')
                         ->color('primary')
-                        ->visible(fn (): bool => $resource::currentUserCanVerify())
+                        // Hanya di tab "Perlu Diverifikasi": tab lain berisi pengajuan yang
+                        // sudah diputuskan sehingga tidak ada lagi yang bisa diverifikasi.
+                        ->visible(fn (Page $livewire): bool => ($livewire->activeTab ?? 'perlu') === 'perlu'
+                            && $resource::currentUserCanVerify())
                         ->modalHeading('Verifikasi Pengajuan Terpilih')
-                        ->modalDescription('Hasil dan catatan yang sama diterapkan ke setiap pengajuan terpilih yang masih menunggu verifikasi. Pengajuan yang sudah diverifikasi dilewati.')
+                        ->modalDescription('Hasil dan catatan yang sama diterapkan ke setiap pengajuan terpilih yang masih menunggu verifikasi. Pengajuan yang sudah diverifikasi, belum memiliki pagu, atau melebihi sisa pagu dilewati.')
                         ->modalSubmitActionLabel('Simpan Verifikasi')
                         ->schema(static::skemaVerifikasi())
                         ->deselectRecordsAfterCompletion()
                         ->action(function (array $data, Collection $records) use ($resource): void {
                             $menunggu = $records->filter(fn (PengajuanProgramKerja $record): bool => $resource::isPendingAtStage($record));
 
-                            $menunggu->each(fn (PengajuanProgramKerja $record) => static::simpanVerifikasi($record, $data));
+                            // Pagu diperiksa satu per satu tepat sebelum disimpan, karena
+                            // pengajuan yang baru diterima ikut mengurangi sisa pagu
+                            // pengajuan berikutnya pada unit kerja yang sama.
+                            $diverifikasi = $menunggu->filter(function (PengajuanProgramKerja $record) use ($data): bool {
+                                if ($record->alasanVerifikasiTerkunciPagu() !== null) {
+                                    return false;
+                                }
 
-                            $dilewati = $records->count() - $menunggu->count();
+                                static::simpanVerifikasi($record, $data);
+
+                                return true;
+                            });
+
+                            $tidakMenunggu = $records->count() - $menunggu->count();
+                            $terkunciPagu = $menunggu->count() - $diverifikasi->count();
+
+                            $keterangan = array_filter([
+                                $tidakMenunggu > 0 ? $tidakMenunggu.' pengajuan dilewati karena tidak lagi menunggu verifikasi.' : null,
+                                $terkunciPagu > 0 ? $terkunciPagu.' pengajuan dilewati karena pagu belum ditetapkan atau melebihi sisa pagu.' : null,
+                            ]);
 
                             Notification::make()
-                                ->title($menunggu->count().' pengajuan diverifikasi')
-                                ->body($dilewati > 0 ? $dilewati.' pengajuan dilewati karena tidak lagi menunggu verifikasi.' : null)
-                                ->color($menunggu->isEmpty() ? 'warning' : 'success')
-                                ->icon($menunggu->isEmpty() ? 'heroicon-o-exclamation-triangle' : 'heroicon-o-check-circle')
+                                ->title($diverifikasi->count().' pengajuan diverifikasi')
+                                ->body($keterangan !== [] ? implode(' ', $keterangan) : null)
+                                ->color($diverifikasi->isEmpty() ? 'warning' : 'success')
+                                ->icon($diverifikasi->isEmpty() ? 'heroicon-o-exclamation-triangle' : 'heroicon-o-check-circle')
                                 ->send();
                         }),
+                    BatalkanPersetujuanPengajuanBulkAction::make(),
                 ])->label('Aksi Massal'),
             ]);
     }
@@ -127,18 +158,21 @@ class VerifikasiPengajuansTable
      * Isian verifikasi: hasil beserta catatannya. Catatan wajib bila pengajuan tidak
      * disetujui, agar pengaju tahu apa yang perlu diperbaiki.
      *
-     * @return array<int, Radio|RichEditor>
+     * @return array<int, ToggleButtons|RichEditor>
      */
     protected static function skemaVerifikasi(): array
     {
+        $hasil = collect(EnumHasilVerifikasi::cases());
+
         return [
-            Radio::make('hasil')
+            // Opsi ditulis sebagai string (bukan kelas enum) agar state-nya tetap nilai
+            // string yang dibaca simpanVerifikasi() dan aturan wajib catatan.
+            ToggleButtons::make('hasil')
                 ->label('Hasil Verifikasi')
-                ->options([
-                    EnumHasilVerifikasi::Setuju->value => EnumHasilVerifikasi::Setuju->getLabel(),
-                    EnumHasilVerifikasi::Revisi->value => EnumHasilVerifikasi::Revisi->getLabel(),
-                    EnumHasilVerifikasi::Tolak->value => EnumHasilVerifikasi::Tolak->getLabel(),
-                ])
+                ->options($hasil->mapWithKeys(fn (EnumHasilVerifikasi $case): array => [$case->value => $case->getLabel()])->all())
+                ->colors($hasil->mapWithKeys(fn (EnumHasilVerifikasi $case): array => [$case->value => $case->getColor()])->all())
+                ->icons($hasil->mapWithKeys(fn (EnumHasilVerifikasi $case): array => [$case->value => $case->getIcon()])->all())
+                ->columns(3)
                 ->required()
                 ->live(),
             RichEditor::make('catatan')

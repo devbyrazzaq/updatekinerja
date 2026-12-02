@@ -29,8 +29,8 @@ use Livewire\Livewire;
 use Tests\TestCase;
 
 /**
- * Pagu hanya mengikat pengajuan yang sudah diterima: pengajuan boleh melampaui pagu
- * selama masih usulan, tetapi realisasi baru unit kerja dikunci selama total
+ * Pengajuan yang melampaui pagu hanya bisa disimpan sebagai draf (lihat
+ * PengajuanMelebihiPaguTest). Realisasi baru unit kerja dikunci selama total
  * pengajuan yang diterima melampaui pagu — mis. setelah pimpinan menurunkan pagu —
  * sampai alokasinya diturunkan lewat aksi Ubah Anggaran.
  */
@@ -89,15 +89,16 @@ class PaguPengajuanTest extends TestCase
         $melampaui = $this->pengajuan(5_000_000, EnumStatusPengajuan::Draft);
         $ditolak = $this->pengajuan(50_000_000, EnumStatusPengajuan::Ditolak);
 
-        // Pengajuan yang belum diterima tidak membebani pagu, sehingga unit kerja
-        // tidak terhitung melebihi pagu.
         $this->assertSame(EnumStatusPagu::SesuaiPagu, $diterima->statusPagu());
         $this->assertSame(EnumStatusPagu::SesuaiPagu, $masihMuat->statusPagu());
         $this->assertSame(EnumStatusPagu::MelebihiSisaPagu, $melampaui->statusPagu());
         $this->assertNull($ditolak->statusPagu());
 
+        // Kartu peringatan menghitung seluruh rencana anggaran termasuk draf (6 + 4 + 5
+        // = 15 jt dari pagu 10 jt), sedangkan yang ditolak diabaikan.
         Livewire::test(ListPengajuanProgramKerjas::class)
-            ->assertDontSee('Pengajuan yang diterima melebihi pagu');
+            ->assertSee('Anggaran pengajuan melebihi pagu')
+            ->assertSee('Rp 5.000.000');
     }
 
     public function test_pagu_diturunkan_mengunci_realisasi_sampai_alokasi_disesuaikan(): void
@@ -115,7 +116,7 @@ class PaguPengajuanTest extends TestCase
         $this->assertFalse($realisasi->fresh()->dapatDiajukan());
 
         Livewire::test(ListPengajuanProgramKerjas::class)
-            ->assertSee('Pengajuan yang diterima melebihi pagu')
+            ->assertSee('Anggaran pengajuan melebihi pagu')
             ->assertSee('Kelebihan')
             ->assertSee('Rp 30.000.000');
 

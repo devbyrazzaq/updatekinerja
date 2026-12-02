@@ -12,6 +12,7 @@ use App\Filament\Resources\RealisasiProgramKerjas\Pages\ListRealisasiProgramKerj
 use App\Filament\Resources\RealisasiProgramKerjas\RealisasiProgramKerjaResource;
 use App\Models\Bidang;
 use App\Models\Kategori;
+use App\Models\PaguAnggaran;
 use App\Models\PenawaranProgramKerja;
 use App\Models\PengajuanProgramKerja;
 use App\Models\Periode;
@@ -82,6 +83,12 @@ class PelaksanaanSmokeTest extends TestCase
         // Pengaju adalah anggota unit kerja penawaran tersebut.
         auth()->user()->update(['unit_kerja_id' => $penawaran->unit_kerja_id]);
 
+        PaguAnggaran::create([
+            'tahun_kerja_id' => $penawaran->tahun_kerja_id,
+            'unit_kerja_id' => $penawaran->unit_kerja_id,
+            'amount' => 50000000,
+        ]);
+
         Livewire::test(ListDaftarProgramKerjas::class)
             ->callAction(TestAction::make('ajukan')->table($penawaran), [
                 'alokasi_anggaran' => 15000000,
@@ -94,6 +101,26 @@ class PelaksanaanSmokeTest extends TestCase
             'alokasi_anggaran' => 15000000,
             'aktifitas' => 'Workshop penulisan proposal',
             'status' => EnumStatusPengajuan::Diajukan->value,
+        ]);
+    }
+
+    public function test_ajukan_tanpa_pagu_disimpan_sebagai_draf(): void
+    {
+        $penawaran = $this->seedPenawaran();
+
+        auth()->user()->update(['unit_kerja_id' => $penawaran->unit_kerja_id]);
+
+        Livewire::test(ListDaftarProgramKerjas::class)
+            ->callAction(TestAction::make('ajukan')->table($penawaran), [
+                'alokasi_anggaran' => 15000000,
+                'aktifitas' => 'Workshop penulisan proposal',
+                'deskripsi_kegiatan' => 'Workshop 2 hari',
+            ])
+            ->assertNotified('Pengajuan disimpan sebagai draf');
+
+        $this->assertDatabaseHas(PengajuanProgramKerja::class, [
+            'penawaran_program_kerja_id' => $penawaran->id,
+            'status' => EnumStatusPengajuan::Draft->value,
         ]);
     }
 

@@ -7,6 +7,7 @@ use App\Filament\Forms\Components\MoneyInput;
 use App\Models\AcuanTarget;
 use App\Models\PenawaranProgramKerja;
 use App\Models\PengajuanProgramKerja;
+use App\Services\PaguUnitKerja;
 use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\RichEditor;
@@ -115,16 +116,36 @@ class DaftarProgramKerjasTable
             ])
             // Pengajuan selalu milik unit kerja program kerjanya, bukan unit utama akun
             // pengaju — pengguna yang merangkap beberapa unit mengajukan untuk unit mana pun.
+            // Bila melampaui pagu, pengajuan tetap tersimpan tetapi sebagai draf.
             ->action(function (array $data, PenawaranProgramKerja $record): void {
-                PengajuanProgramKerja::create([
+                $alasan = PaguUnitKerja::alasanTidakDapatDiajukan(
+                    $record->unit_kerja_id !== null ? (int) $record->unit_kerja_id : null,
+                    $record->tahun_kerja_id !== null ? (int) $record->tahun_kerja_id : null,
+                    (float) $data['alokasi_anggaran'],
+                );
+
+                $pengajuan = PengajuanProgramKerja::create([
                     'penawaran_program_kerja_id' => $record->id,
                     'unit_kerja_id' => $record->unit_kerja_id,
                     'user_id' => auth()->id(),
                     'alokasi_anggaran' => $data['alokasi_anggaran'],
                     'aktifitas' => $data['aktifitas'],
                     'deskripsi_kegiatan' => $data['deskripsi_kegiatan'] ?? null,
-                    'status' => EnumStatusPengajuan::Diajukan,
+                    'status' => $alasan === null ? EnumStatusPengajuan::Diajukan : EnumStatusPengajuan::Draft,
                 ]);
+
+                $pengajuan->catatLog($pengajuan->status, auth()->id());
+
+                if ($alasan !== null) {
+                    Notification::make()
+                        ->title('Pengajuan disimpan sebagai draf')
+                        ->body($alasan)
+                        ->warning()
+                        ->persistent()
+                        ->send();
+
+                    return;
+                }
 
                 Notification::make()->title('Program kerja berhasil diajukan')->success()->send();
             });

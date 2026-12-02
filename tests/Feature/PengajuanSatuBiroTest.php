@@ -112,7 +112,7 @@ class PengajuanSatuBiroTest extends TestCase
         $this->pengajuan($this->unitA, 8_000_000, EnumStatusPengajuan::Diterima);
 
         Livewire::test(ListPengajuanProgramKerjas::class)
-            ->assertSee('Pengajuan yang diterima melebihi pagu')
+            ->assertSee('Anggaran pengajuan melebihi pagu')
             ->assertSee('Kelebihan')
             ->assertSee('Rp 3.000.000');
     }

@@ -4,6 +4,8 @@ namespace App\Filament\Resources\PengajuanProgramKerjas\Pages;
 
 use App\Enums\EnumStatusPengajuan;
 use App\Filament\Resources\PengajuanProgramKerjas\PengajuanProgramKerjaResource;
+use App\Models\PenawaranProgramKerja;
+use App\Services\PaguUnitKerja;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
@@ -40,6 +42,27 @@ class CreatePengajuanProgramKerja extends CreateRecord
     {
         $data['user_id'] ??= auth()->id();
         $data['status'] = $this->statusToSave ?? EnumStatusPengajuan::Diajukan->value;
+
+        // Pengajuan yang melampaui pagu ditahan; pengguna diarahkan menyimpannya
+        // sebagai draf lewat tombol di sebelahnya.
+        if ($data['status'] === EnumStatusPengajuan::Diajukan->value) {
+            $alasan = PaguUnitKerja::alasanTidakDapatDiajukan(
+                filled($data['unit_kerja_id'] ?? null) ? (int) $data['unit_kerja_id'] : null,
+                ($tahunKerjaId = PenawaranProgramKerja::query()->whereKey($data['penawaran_program_kerja_id'] ?? null)->value('tahun_kerja_id')) !== null ? (int) $tahunKerjaId : null,
+                (float) ($data['alokasi_anggaran'] ?? 0),
+            );
+
+            if ($alasan !== null) {
+                Notification::make()
+                    ->title('Pengajuan belum dapat diajukan')
+                    ->body($alasan)
+                    ->danger()
+                    ->persistent()
+                    ->send();
+
+                $this->halt();
+            }
+        }
 
         return $data;
     }

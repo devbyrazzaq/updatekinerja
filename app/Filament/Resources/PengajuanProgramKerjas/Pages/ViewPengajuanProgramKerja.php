@@ -87,7 +87,15 @@ class ViewPengajuanProgramKerja extends ViewRecord
             ->modalSubmitActionLabel('Ya, Ajukan Kembali')
             ->visible(fn (PengajuanProgramKerja $record): bool => static::getResource()::currentUserCanAbility('update')
                 && $record->status === EnumStatusPengajuan::Revisi)
+            // Pengajuan yang melampaui pagu tetap tersimpan sebagai draf/revisi, tetapi
+            // tombolnya dikunci dengan keterangan alasannya.
+            ->disabled(fn (PengajuanProgramKerja $record): bool => $record->alasanTidakDapatDiajukan() !== null)
+            ->tooltip(fn (PengajuanProgramKerja $record): ?string => $record->alasanTidakDapatDiajukan())
             ->action(function (PengajuanProgramKerja $record): void {
+                if (static::tolakBilaMelebihiPagu($record)) {
+                    return;
+                }
+
                 $record->update(['status' => EnumStatusPengajuan::Diajukan]);
 
                 $record->catatLog(EnumStatusPengajuan::Diajukan, auth()->id());
@@ -111,12 +119,42 @@ class ViewPengajuanProgramKerja extends ViewRecord
             ->modalSubmitActionLabel('Ya, Ajukan')
             ->visible(fn (PengajuanProgramKerja $record): bool => static::getResource()::currentUserCanAbility('update')
                 && $record->status === EnumStatusPengajuan::Draft)
+            // Pengajuan yang melampaui pagu tetap tersimpan sebagai draf/revisi, tetapi
+            // tombolnya dikunci dengan keterangan alasannya.
+            ->disabled(fn (PengajuanProgramKerja $record): bool => $record->alasanTidakDapatDiajukan() !== null)
+            ->tooltip(fn (PengajuanProgramKerja $record): ?string => $record->alasanTidakDapatDiajukan())
             ->action(function (PengajuanProgramKerja $record): void {
+                if (static::tolakBilaMelebihiPagu($record)) {
+                    return;
+                }
+
                 $record->update(['status' => EnumStatusPengajuan::Diajukan]);
 
                 $record->catatLog(EnumStatusPengajuan::Diajukan, auth()->id());
 
                 Notification::make()->title('Pengajuan berhasil diajukan')->success()->send();
             });
+    }
+
+    /**
+     * Jaring pengaman bila pagu berubah setelah tombol dirender: kirim notifikasi
+     * alasannya dan kembalikan true agar pengajuan tidak diteruskan.
+     */
+    public static function tolakBilaMelebihiPagu(PengajuanProgramKerja $record): bool
+    {
+        $alasan = $record->alasanTidakDapatDiajukan();
+
+        if ($alasan === null) {
+            return false;
+        }
+
+        Notification::make()
+            ->title('Pengajuan belum dapat diajukan')
+            ->body($alasan)
+            ->danger()
+            ->persistent()
+            ->send();
+
+        return true;
     }
 }
