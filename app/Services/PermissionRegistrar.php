@@ -25,6 +25,26 @@ class PermissionRegistrar
     public const DATA_SCOPE_FIELD_NAME = 'perm_data_scope';
 
     /**
+     * Field tunggal form role yang menampung seluruh permission yang dicentang pada pohon hak akses.
+     */
+    public const FORM_FIELD_NAME = 'role_permissions';
+
+    /**
+     * Kolom CRUD matriks hak akses pada form dan detail role (kunci = kemampuan, nilai = judul kolom).
+     * Akses halaman dan widget ditampilkan di kolom "Lihat".
+     *
+     * @var array<string, string>
+     */
+    public const MATRIX_COLUMNS = [
+        'view_any' => 'Lihat',
+        'view' => 'Detail',
+        'create' => 'Tambah',
+        'update' => 'Ubah',
+        'delete' => 'Hapus',
+        'delete_any' => 'Hapus Massal',
+    ];
+
+    /**
      * Prefix permission scope; diikuti key entitas + id record,
      * mis. `view_data_prodi_5`, `view_data_cabang_2`.
      */
@@ -50,13 +70,14 @@ class PermissionRegistrar
      */
     protected const NAV_GROUP_ORDER = [
         'Dashboard',
+        'Verifikasi Pengajuan',
+        'Verifikasi Realisasi',
         'Master Data',
         'Anggaran',
         'Program Kerja',
         'Pelaksanaan',
         'Pemasukan',
-        'Verifikasi Pengajuan',
-        'Verifikasi Realisasi',
+        'Verifikasi Pemasukan',
         'Perencanaan',
         'Verifikasi Pengajuan Perencanaan',
         'Monitoring',
@@ -92,6 +113,7 @@ class PermissionRegistrar
         'Program Kerja' => 'Acuan dan penawaran program kerja.',
         'Pelaksanaan' => 'Daftar, pengajuan, dan realisasi program kerja unit kerja.',
         'Pemasukan' => 'Pencatatan pemasukan/pendapatan per unit kerja.',
+        'Verifikasi Pemasukan' => 'Verifikasi pemasukan yang diajukan unit kerja.',
         'Verifikasi Pengajuan' => 'Verifikasi tahap 1 atas pengajuan program kerja tahun berjalan.',
         'Verifikasi Realisasi' => 'Verifikasi realisasi oleh Rektor, Wakil Rektor, Biro Keuangan, dan laporan.',
         'Perencanaan' => 'Daftar dan pengajuan program kerja untuk tahun kerja yang sedang direncanakan.',
@@ -556,71 +578,267 @@ class PermissionRegistrar
     }
 
     /**
-     * @return array<int, Section>
+     * Komponen form hak akses role: SATU field (FORM_FIELD_NAME) berisi seluruh permission yang
+     * dicentang, ditampilkan sebagai pohon (treeview) grup menu → menu dengan kolom CRUD.
+     *
+     * @return array<int, ViewField>
      */
-    public static function buildFormSections(): array
+    public static function buildFormSchema(): array
     {
-        $sections = [];
+        return [
+            ViewField::make(static::FORM_FIELD_NAME)
+                ->hiddenLabel()
+                ->view('filament.forms.permission-tree')
+                ->viewData([
+                    'columns' => static::MATRIX_COLUMNS,
+                    'rows' => static::getPermissionTreeRows(),
+                ])
+                ->default([])
+                ->columnSpanFull(),
+        ];
+    }
+
+    /**
+     * Baris pohon hak akses (urutan pre-order) untuk form dan detail role. Akar = grup menu
+     * sidebar; anaknya baris menu (resource/halaman/widget, berkolom CRUD) dan grup daftar
+     * (Pembatasan Data per entitas, Hak Akses Kustom) berisi baris opsi.
+     * Grup menu yang hanya berisi satu grup daftar dilebur menjadi grup daftar itu.
+     *
+     * @return array<int, array{id: string, type: string, depth: int, ancestors: array<int, string>, label: string, description: string, in_menu: bool, cells: array<string, array{name: string, label: string, description: string}|null>, others: array<int, array{name: string, label: string, description: string}>, name: ?string, keys: array<int, string>, column_keys: array<string, array<int, string>>, search: string}>
+     */
+    public static function getPermissionTreeRows(): array
+    {
+        $rows = [];
+
+        foreach (static::getPermissionOverview() as $overview) {
+            $children = array_map(fn (array $row): array => ['type' => 'menu', 'label' => $row['heading'], ...$row], $overview['rows']);
+            $isSingleList = $overview['rows'] === [] && count($overview['lists']) === 1;
+
+            foreach ($overview['lists'] as $group) {
+                $listChildren = array_merge(...array_map(
+                    fn (array $section): array => static::optionSectionNodes($section),
+                    $group['sections'],
+                ));
+
+                if ($isSingleList) {
+                    $children = $listChildren;
+                    $overview['heading'] = $group['heading'];
+                    $overview['description'] = $group['description'];
+
+                    continue;
+                }
+
+                $children[] = ['type' => 'group', 'label' => $group['heading'], 'description' => $group['description'], 'children' => $listChildren];
+            }
+
+            static::flattenTreeNode(
+                ['type' => 'group', 'label' => $overview['heading'], 'description' => $overview['description'], 'children' => $children],
+                [],
+                [],
+                $rows,
+            );
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Baris pohon yang memuat setidaknya satu permission role (beserta leluhurnya) untuk
+     * halaman detail; tiap baris membawa `granted_keys`.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function getGrantedPermissionTreeRows(Role $record): array
+    {
+        $granted = $record->loadMissing('permissions')->permissions->pluck('name')->all();
+
+        return collect(static::getPermissionTreeRows())
+            ->map(fn (array $row): array => [...$row, 'granted_keys' => array_values(array_intersect($row['keys'], $granted))])
+            ->filter(fn (array $row): bool => $row['granted_keys'] !== [])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @param  array{title: ?string, permissions: array<string, string>, permission_descriptions?: array<string, string>}  $section
+     * @return array<int, array<string, mixed>>
+     */
+    protected static function optionSectionNodes(array $section): array
+    {
+        $options = [];
+
+        foreach ($section['permissions'] as $name => $label) {
+            $options[] = [
+                'type' => 'option',
+                'name' => $name,
+                'label' => $label,
+                'description' => $section['permission_descriptions'][$name] ?? '',
+            ];
+        }
+
+        if (blank($section['title'] ?? null)) {
+            return $options;
+        }
+
+        return [['type' => 'group', 'label' => $section['title'], 'description' => '', 'children' => $options]];
+    }
+
+    /**
+     * Ratakan satu simpul pohon (pre-order) ke $rows, sekaligus menghitung permission seluruh
+     * turunannya (`keys`, `column_keys`) dan teks pencarian.
+     *
+     * @param  array<string, mixed>  $node
+     * @param  array<int, string>  $ancestorIds
+     * @param  array<int, string>  $ancestorLabels
+     * @param  array<int, array<string, mixed>>  $rows
+     * @return array{keys: array<int, string>, column_keys: array<string, array<int, string>>, labels: array<int, string>}
+     */
+    protected static function flattenTreeNode(array $node, array $ancestorIds, array $ancestorLabels, array &$rows): array
+    {
+        $id = substr(md5(implode('/', [...$ancestorLabels, $node['label']])), 0, 12);
+        $columnKeys = array_fill_keys(array_keys(static::MATRIX_COLUMNS), []);
+        $keys = [];
+        $labels = [$node['label']];
+
+        $index = count($rows);
+        $rows[] = [];
+
+        if ($node['type'] === 'group') {
+            foreach ($node['children'] as $child) {
+                $subtree = static::flattenTreeNode($child, [...$ancestorIds, $id], [...$ancestorLabels, $node['label']], $rows);
+
+                $keys = [...$keys, ...$subtree['keys']];
+                $labels = [...$labels, ...$subtree['labels']];
+
+                foreach ($subtree['column_keys'] as $column => $names) {
+                    $columnKeys[$column] = [...$columnKeys[$column], ...$names];
+                }
+            }
+        } elseif ($node['type'] === 'menu') {
+            foreach ($node['cells'] as $column => $cell) {
+                if ($cell !== null) {
+                    $columnKeys[$column][] = $cell['name'];
+                    $keys[] = $cell['name'];
+                }
+            }
+
+            foreach ($node['others'] as $other) {
+                $keys[] = $other['name'];
+                $labels[] = $other['label'];
+            }
+        } else {
+            $keys[] = $node['name'];
+        }
+
+        $rows[$index] = [
+            'id' => $id,
+            'type' => $node['type'],
+            'depth' => count($ancestorIds),
+            'ancestors' => $ancestorIds,
+            'label' => $node['label'],
+            'description' => $node['description'] ?? '',
+            'in_menu' => $node['in_menu'] ?? true,
+            'cells' => $node['cells'] ?? [],
+            'others' => $node['others'] ?? [],
+            'name' => $node['name'] ?? null,
+            'keys' => $keys,
+            'column_keys' => $columnKeys,
+            'search' => Str::lower(implode(' ', [...$ancestorLabels, ...$labels])),
+        ];
+
+        return ['keys' => $keys, 'column_keys' => $columnKeys, 'labels' => $labels];
+    }
+
+    /**
+     * Seluruh permission dikelompokkan per grup menu (urutan sidebar): `rows` = satu baris matriks
+     * per resource/halaman/widget, `lists` = grup berbentuk daftar (scope dan kustom).
+     *
+     * @return array<string, array{heading: string, description: string, rows: array<int, array{heading: string, description: string, in_menu: bool, cells: array<string, array{name: string, label: string, description: string}|null>, others: array<int, array{name: string, label: string, description: string}>}>, lists: array<int, array<string, mixed>>}>
+     */
+    public static function getPermissionOverview(): array
+    {
+        $result = [];
 
         foreach (static::getGroupedPermissions() as $navGroup => $groups) {
             if ($groups === []) {
                 continue;
             }
 
-            $sections[] = Section::make(static::getGroupHeading($navGroup))
-                ->description(static::getGroupDescription($navGroup))
-                ->schema(array_map(
-                    fn (array $group): Section => static::buildPermissionFormSection($group),
-                    $groups,
-                ))
-                ->columns(1)
-                ->collapsible()
-                ->persistCollapsed()
-                ->columnSpanFull();
-        }
-
-        return $sections;
-    }
-
-    /**
-     * Permission yang DIBERIKAN ke sebuah role, dikelompokkan per grup menu.
-     * Dipakai blade `view-role.blade.php` (Ref 04).
-     *
-     * @return array<string, array{heading: string, description: string, groups: array<int, array{heading: string, description: string, labels: array<int, string>}>}>
-     */
-    public static function getGrantedPermissionSections(Role $record): array
-    {
-        $result = [];
-
-        foreach (static::getGroupedPermissions() as $navGroup => $groups) {
-            $filteredGroups = [];
-
-            foreach ($groups as $group) {
-                $labels = static::getPermissionLabelsForRecord($record, $group['permissions']);
-
-                if ($labels === []) {
-                    continue;
-                }
-
-                $filteredGroups[] = [
-                    'heading' => $group['heading'],
-                    'description' => $group['description'],
-                    'labels' => $labels,
-                ];
-            }
-
-            if ($filteredGroups === []) {
-                continue;
-            }
-
             $result[$navGroup] = [
                 'heading' => static::getGroupHeading($navGroup),
                 'description' => static::getGroupDescription($navGroup),
-                'groups' => $filteredGroups,
+                'rows' => array_values(array_map(
+                    fn (array $group): array => static::matrixRow($group),
+                    array_filter($groups, fn (array $group): bool => static::isMatrixGroup($group)),
+                )),
+                'lists' => array_values(array_filter($groups, fn (array $group): bool => ! static::isMatrixGroup($group))),
             ];
         }
 
         return $result;
+    }
+
+    /**
+     * @param  array<string, mixed>  $group
+     */
+    protected static function isMatrixGroup(array $group): bool
+    {
+        return in_array($group['type'], ['resource', 'page', 'widget'], true);
+    }
+
+    /**
+     * Kolom CRUD sebuah permission menurut awalan namanya; akses halaman dan widget masuk kolom
+     * "Lihat". Null berarti permission di luar CRUD (masuk "Akses Lainnya").
+     */
+    protected static function matrixColumnOf(string $permission): ?string
+    {
+        return match (true) {
+            str_starts_with($permission, 'view_any_'),
+            str_starts_with($permission, 'view_page_'),
+            str_starts_with($permission, 'view_widget_') => 'view_any',
+            str_starts_with($permission, 'view_') => 'view',
+            str_starts_with($permission, 'create_') => 'create',
+            str_starts_with($permission, 'update_') => 'update',
+            str_starts_with($permission, 'delete_any_') => 'delete_any',
+            str_starts_with($permission, 'delete_') => 'delete',
+            default => null,
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $group
+     * @return array{heading: string, description: string, in_menu: bool, cells: array<string, array{name: string, label: string, description: string}|null>, others: array<int, array{name: string, label: string, description: string}>}
+     */
+    protected static function matrixRow(array $group): array
+    {
+        $cells = array_fill_keys(array_keys(static::MATRIX_COLUMNS), null);
+        $others = [];
+
+        foreach ($group['permissions'] as $name => $label) {
+            $permission = [
+                'name' => $name,
+                'label' => $label,
+                'description' => $group['permission_descriptions'][$name] ?? '',
+            ];
+
+            $column = static::matrixColumnOf($name);
+
+            if ($column !== null && $cells[$column] === null) {
+                $cells[$column] = $permission;
+
+                continue;
+            }
+
+            $others[] = $permission;
+        }
+
+        return [
+            'heading' => $group['heading'],
+            'description' => $group['description'],
+            'in_menu' => $group['in_menu'] ?? true,
+            'cells' => $cells,
+            'others' => $others,
+        ];
     }
 
     /**
@@ -659,17 +877,9 @@ class PermissionRegistrar
      */
     public static function extractFromData(array $data): array
     {
-        $permissions = [];
+        $selected = $data[static::FORM_FIELD_NAME] ?? [];
 
-        foreach (static::collect() as $group) {
-            $selected = $data[$group['field_name']] ?? [];
-
-            if (is_array($selected)) {
-                $permissions = array_merge($permissions, $selected);
-            }
-        }
-
-        return array_values(array_unique($permissions));
+        return is_array($selected) ? array_values(array_unique($selected)) : [];
     }
 
     /**
@@ -679,10 +889,7 @@ class PermissionRegistrar
      */
     public static function fillFormData(array $data, array $currentPermissions): array
     {
-        foreach (static::collect() as $group) {
-            $availablePermissions = array_keys($group['permissions']);
-            $data[$group['field_name']] = array_values(array_intersect($currentPermissions, $availablePermissions));
-        }
+        $data[static::FORM_FIELD_NAME] = array_values(array_intersect($currentPermissions, static::allPermissionNames()));
 
         return $data;
     }
@@ -693,9 +900,7 @@ class PermissionRegistrar
      */
     public static function stripPermissionFields(array $data): array
     {
-        foreach (static::collect() as $group) {
-            unset($data[$group['field_name']]);
-        }
+        unset($data[static::FORM_FIELD_NAME]);
 
         return $data;
     }
@@ -748,37 +953,6 @@ class PermissionRegistrar
         }
 
         return $groupedPermissions;
-    }
-
-    /**
-     * @param  array<string, mixed>  $group
-     */
-    protected static function buildPermissionFormSection(array $group): Section
-    {
-        return Section::make(static::groupSectionHeading($group))
-            ->description($group['description'])
-            ->schema([
-                ViewField::make($group['field_name'])
-                    ->hiddenLabel()
-                    ->view('filament.forms.permission-table')
-                    ->viewData([
-                        'sections' => array_map(fn (array $section): array => [
-                            'title' => $section['title'] ?? null,
-                            'options' => $section['permissions'],
-                            'descriptions' => $section['permission_descriptions'] ?? [],
-                        ], $group['sections'] ?? [[
-                            'title' => null,
-                            'permissions' => $group['permissions'],
-                            'permission_descriptions' => $group['permission_descriptions'] ?? [],
-                        ]]),
-                    ])
-                    ->default([])
-                    ->columnSpanFull(),
-            ])
-            ->columns(1)
-            ->collapsible()
-            ->persistCollapsed()
-            ->columnSpanFull();
     }
 
     /**

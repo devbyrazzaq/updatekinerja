@@ -60,7 +60,9 @@ class CreateRole extends CreateRecord
     {
         PermissionRegistrar::syncToDatabase();
 
-        $permissions = PermissionRegistrar::extractFromData($data);
+        // Nama yang bukan permission sah (mis. merujuk unit kerja nonaktif) dibuang
+        // agar syncPermissions() tidak gagal.
+        $permissions = PermissionRegistrar::ensurePermissions(PermissionRegistrar::extractFromData($data));
         $record = static::getModel()::create(PermissionRegistrar::stripPermissionFields($data));
         $record->syncPermissions($permissions);
 

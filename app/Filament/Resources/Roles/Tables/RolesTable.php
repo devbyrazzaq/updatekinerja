@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Roles\Tables;
 use App\Filament\Actions\AuthorizedEditAction;
 use App\Filament\Actions\AuthorizedViewAction;
 use App\Filament\Actions\CaptchaDeleteBulkAction;
+use App\Filament\Resources\Roles\Actions\LihatPenggunaRoleAction;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
 use Filament\Tables\Columns\TextColumn;
@@ -47,6 +48,7 @@ class RolesTable
             ->recordActions([
                 ActionGroup::make([
                     AuthorizedViewAction::make()->label('Lihat'),
+                    LihatPenggunaRoleAction::make(),
                     AuthorizedEditAction::make()->label('Ubah'),
                 ]),
             ])

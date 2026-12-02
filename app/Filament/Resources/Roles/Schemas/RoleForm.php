@@ -23,7 +23,8 @@ class RoleForm
                 ])
                 ->columns(2)
                 ->columnSpanFull(),
-            ...PermissionRegistrar::buildFormSections(),
+            // Satu section "Hak Akses" berbentuk pohon: grup menu → menu berkolom CRUD.
+            ...PermissionRegistrar::buildFormSchema(),
         ]);
     }
 }

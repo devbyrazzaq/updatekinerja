@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Roles\Pages;
 
 use App\Filament\Actions\AuthorizedEditAction;
+use App\Filament\Resources\Roles\Actions\LihatPenggunaRoleAction;
 use App\Filament\Resources\Roles\RoleResource;
 use App\Services\PermissionRegistrar;
 use Filament\Resources\Pages\ViewRecord;
@@ -31,19 +32,22 @@ class ViewRole extends ViewRecord
     }
 
     /**
-     * @return array<string, array{heading: string, description: string, groups: array<int, array{heading: string, description: string, labels: array<int, string>}>}>
+     * Baris pohon hak akses yang diberikan ke role ini.
+     *
+     * @return array<int, array<string, mixed>>
      */
-    public function getPermissionSections(): array
+    public function getPermissionTreeRows(): array
     {
-        return PermissionRegistrar::getGrantedPermissionSections($this->record);
+        return PermissionRegistrar::getGrantedPermissionTreeRows($this->record);
     }
 
     /**
-     * @return array<int, AuthorizedEditAction>
+     * @return array<int, AuthorizedEditAction|LihatPenggunaRoleAction>
      */
     protected function getHeaderActions(): array
     {
         return [
+            LihatPenggunaRoleAction::make(),
             AuthorizedEditAction::make()
                 ->label('Masuk ke Edit Mode')
                 ->icon('heroicon-o-pencil-square'),
