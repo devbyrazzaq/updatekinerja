@@ -53,6 +53,11 @@ class PemasukanForm
                                 ->relationship('unitKerja', 'name', fn (Builder $query): Builder => UnitKerjaAktif::batasiKueri($query, PemasukanResource::getPermissionName('view_any')))
                                 ->searchable()->preload()->required()
                                 ->default(fn (): ?int => UnitKerjaAktif::id())
+                                ->live()
+                                ->afterStateUpdated(function (Set $set): void {
+                                    $set('pengajuan_program_kerja_id', null);
+                                    $set('realisasi_program_kerja_id', null);
+                                })
                                 ->columnSpan(1),
                             Select::make('sumber')
                                 ->label('Jenis Sumber')
@@ -62,17 +67,32 @@ class PemasukanForm
                                 ->columnSpan(1),
                             Select::make('pengajuan_program_kerja_id')
                                 ->label('Pengajuan Program Kerja')
-                                ->relationship('pengajuanProgramKerja', 'id')
+                                ->relationship(
+                                    'pengajuanProgramKerja',
+                                    'id',
+                                    fn (Builder $query, Get $get): Builder => $query->whereIn('unit_kerja_id', array_filter([$get('unit_kerja_id')])),
+                                )
                                 ->getOptionLabelFromRecordUsing(fn (PengajuanProgramKerja $record): string => ($record->penawaranProgramKerja?->name ?? 'Pengajuan #'.$record->id).' — '.($record->unitKerja?->name ?? '-'))
                                 ->searchable()->preload()
+                                ->disabled(fn (Get $get): bool => blank($get('unit_kerja_id')))
+                                ->helperText('Hanya menampilkan pengajuan pada unit kerja yang dipilih.')
                                 ->visible($sumberIs(EnumSumberPemasukan::Pengajuan))
                                 ->required($sumberIs(EnumSumberPemasukan::Pengajuan))
                                 ->columnSpanFull(),
                             Select::make('realisasi_program_kerja_id')
                                 ->label('Realisasi Program Kerja')
-                                ->relationship('realisasiProgramKerja', 'name')
+                                ->relationship(
+                                    'realisasiProgramKerja',
+                                    'name',
+                                    fn (Builder $query, Get $get): Builder => $query->whereHas(
+                                        'pengajuanProgramKerja',
+                                        fn (Builder $pengajuan): Builder => $pengajuan->whereIn('unit_kerja_id', array_filter([$get('unit_kerja_id')])),
+                                    ),
+                                )
                                 ->getOptionLabelFromRecordUsing(fn (RealisasiProgramKerja $record): string => ($record->name ?? 'Realisasi #'.$record->id))
                                 ->searchable()->preload()
+                                ->disabled(fn (Get $get): bool => blank($get('unit_kerja_id')))
+                                ->helperText('Hanya menampilkan realisasi pada unit kerja yang dipilih.')
                                 ->visible($sumberIs(EnumSumberPemasukan::Realisasi))
                                 ->required($sumberIs(EnumSumberPemasukan::Realisasi))
                                 ->columnSpanFull(),

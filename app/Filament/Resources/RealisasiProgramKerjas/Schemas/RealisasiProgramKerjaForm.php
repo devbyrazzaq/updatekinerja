@@ -7,9 +7,11 @@ use App\Enums\EnumStatusRealisasi;
 use App\Enums\EnumStatusTahunKerja;
 use App\Enums\EnumUrgensiRealisasi;
 use App\Filament\Forms\Components\MoneyInput;
+use App\Filament\Resources\RealisasiProgramKerjas\RealisasiProgramKerjaResource;
 use App\Models\PengajuanProgramKerja;
 use App\Models\RealisasiProgramKerja;
 use App\Models\Setting;
+use App\Services\PermissionRegistrar;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
@@ -41,16 +43,26 @@ class RealisasiProgramKerjaForm
      * itu, pengajuan tahun perencanaan yang baru saja disetujui langsung muncul
      * sebagai pilihan realisasi padahal anggarannya belum berlaku.
      *
+     * Pilihan juga mengikuti cakupan data pengguna, sama seperti daftar realisasi:
+     * pengguna berlingkup unit hanya dapat merealisasikan pengajuan unit kerja yang
+     * sedang aktif baginya.
+     *
      * @param  Builder<PengajuanProgramKerja>  $query
      * @return Builder<PengajuanProgramKerja>
      */
     protected static function pengajuanSiapDirealisasikan(Builder $query): Builder
     {
+        $user = auth()->user();
+
         return $query
             ->where('status', EnumStatusPengajuan::Diterima->value)
             ->whereHas(
                 'penawaranProgramKerja.tahunKerja',
                 fn (Builder $tahunKerja): Builder => $tahunKerja->where('status', EnumStatusTahunKerja::Berjalan),
+            )
+            ->when(
+                $user !== null && ! $user->canViewAllUnitData(RealisasiProgramKerjaResource::getPermissionName('view_any')),
+                fn (Builder $query): Builder => $query->whereIn('unit_kerja_id', PermissionRegistrar::permittedUnitIds($user)->all()),
             );
     }
 

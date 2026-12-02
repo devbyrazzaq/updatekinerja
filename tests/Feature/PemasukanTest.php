@@ -359,6 +359,40 @@ class PemasukanTest extends TestCase
             ->assertSee('2 unit: Unit A, Unit B');
     }
 
+    public function test_sumber_dari_unit_kerja_lain_tidak_dapat_dipilih(): void
+    {
+        ['unit' => $unit, 'pengajuan' => $pengajuan, 'realisasi' => $realisasi] = $this->seedProgramKerja();
+
+        $pengajuan->update(['unit_kerja_id' => UnitKerja::create(['name' => 'Unit B'])->id]);
+
+        $dataDasar = [
+            'unit_kerja_id' => $unit->id,
+            'rincian_kegiatan' => 'Sumber unit lain',
+            'tanggal_pelaksanaan' => now()->toDateString(),
+            'nominal_pendapatan' => 1000000,
+        ];
+
+        Livewire::test(CreatePemasukan::class)
+            ->fillForm([
+                ...$dataDasar,
+                'sumber' => EnumSumberPemasukan::Pengajuan->value,
+                'pengajuan_program_kerja_id' => $pengajuan->id,
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['pengajuan_program_kerja_id']);
+
+        Livewire::test(CreatePemasukan::class)
+            ->fillForm([
+                ...$dataDasar,
+                'sumber' => EnumSumberPemasukan::Realisasi->value,
+                'realisasi_program_kerja_id' => $realisasi->id,
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['realisasi_program_kerja_id']);
+
+        $this->assertDatabaseCount(Pemasukan::class, 0);
+    }
+
     public function test_requires_source_record(): void
     {
         ['unit' => $unit] = $this->seedProgramKerja();

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\EnumPermission;
 use App\Enums\EnumStatusPengajuan;
 use App\Enums\EnumStatusRealisasi;
 use App\Enums\EnumStatusTahunKerja;
@@ -26,6 +27,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
 /**
@@ -99,6 +101,36 @@ class RealisasiTahunPerencanaanTest extends TestCase
 
         $this->assertDatabaseHas(RealisasiProgramKerja::class, [
             'pengajuan_program_kerja_id' => $pengajuanBerjalan->id,
+        ]);
+    }
+
+    public function test_pengajuan_unit_kerja_lain_tidak_dapat_dipilih_sebagai_realisasi(): void
+    {
+        $pengajuanUnitLain = $this->pengajuan($this->berjalan, EnumStatusPengajuan::Diterima);
+
+        auth()->user()->update(['unit_kerja_id' => UnitKerja::create(['name' => 'Fakultas Hukum'])->id]);
+
+        Livewire::test(CreateRealisasiProgramKerja::class)
+            ->fillForm($this->dataRealisasi($pengajuanUnitLain))
+            ->call('create')
+            ->assertHasFormErrors(['pengajuan_program_kerja_id']);
+
+        $this->assertDatabaseCount(RealisasiProgramKerja::class, 0);
+    }
+
+    public function test_pengguna_berakses_seluruh_unit_dapat_memilih_pengajuan_unit_mana_pun(): void
+    {
+        $pengajuanUnitLain = $this->pengajuan($this->berjalan, EnumStatusPengajuan::Diterima);
+
+        $this->actingAs($this->penggunaBerhakPenuh());
+
+        Livewire::test(CreateRealisasiProgramKerja::class)
+            ->fillForm($this->dataRealisasi($pengajuanUnitLain))
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas(RealisasiProgramKerja::class, [
+            'pengajuan_program_kerja_id' => $pengajuanUnitLain->id,
         ]);
     }
 
@@ -248,6 +280,17 @@ class RealisasiTahunPerencanaanTest extends TestCase
         $this->assertFalse(RealisasiProgramKerja::tunggakanTahunLampau($this->unit->id)->whereKey($sisaLama->id)->exists());
         $this->assertSame(0, RealisasiProgramKerja::berjalanUntukUnit($this->unit->id)->count());
         $this->assertTrue($draftTahunBaru->dapatDiajukan());
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function penggunaBerhakPenuh(): User
+    {
+        $user = User::factory()->create(['unit_kerja_id' => null]);
+        $user->givePermissionTo(Permission::findOrCreate(EnumPermission::BypassDataScope->value, 'web'));
+
+        return $user;
     }
 
     /**
