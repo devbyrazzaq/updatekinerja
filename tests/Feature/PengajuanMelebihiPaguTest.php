@@ -130,6 +130,38 @@ class PengajuanMelebihiPaguTest extends TestCase
         $this->assertSame(EnumStatusPengajuan::Draft, $lebih->refresh()->status);
     }
 
+    public function test_aksi_massal_ajukan_hanya_mengajukan_yang_belum_diajukan_dan_muat_pagu(): void
+    {
+        $this->pagu(5_000_000);
+        $draf = $this->pengajuan(3_000_000, EnumStatusPengajuan::Draft);
+        $revisi = $this->pengajuan(2_000_000, EnumStatusPengajuan::Revisi);
+        $melampaui = $this->pengajuan(1_000_000, EnumStatusPengajuan::Draft);
+
+        // Tiap pengajuan muat sendiri-sendiri, tetapi yang ketiga melampaui pagu
+        // setelah dua pengajuan sebelumnya ikut membebaninya.
+        Livewire::test(ListPengajuanProgramKerjas::class)
+            ->selectTableRecords([$draf, $revisi, $melampaui])
+            ->callAction(TestAction::make('ajukanMassal')->table()->bulk())
+            ->assertNotified('2 pengajuan berhasil diajukan');
+
+        $this->assertSame(EnumStatusPengajuan::Diajukan, $draf->refresh()->status);
+        $this->assertSame(EnumStatusPengajuan::Diajukan, $revisi->refresh()->status);
+        $this->assertSame(EnumStatusPengajuan::Draft, $melampaui->refresh()->status);
+        $this->assertSame(1, $draf->logs()->where('status', EnumStatusPengajuan::Diajukan->value)->count());
+    }
+
+    public function test_pengajuan_yang_sudah_diajukan_tidak_dapat_dipilih_untuk_aksi_massal(): void
+    {
+        $this->pagu(5_000_000);
+        $diajukan = $this->pengajuan(1_000_000, EnumStatusPengajuan::Diajukan);
+        $draf = $this->pengajuan(1_000_000, EnumStatusPengajuan::Draft);
+
+        $table = Livewire::test(ListPengajuanProgramKerjas::class)->instance()->getTable();
+
+        $this->assertFalse($table->isRecordSelectable($diajukan));
+        $this->assertTrue($table->isRecordSelectable($draf));
+    }
+
     public function test_kartu_peringatan_menyebut_kelebihan_termasuk_draf(): void
     {
         $this->pagu(10_000_000);

@@ -4,6 +4,7 @@ namespace App\Filament\Resources\PengajuanProgramKerjas\Tables;
 
 use App\Enums\EnumStatusPengajuan;
 use App\Enums\EnumStatusTahunKerja;
+use App\Filament\Actions\AjukanPengajuanBulkAction;
 use App\Filament\Actions\AuthorizedEditAction;
 use App\Filament\Actions\AuthorizedViewAction;
 use App\Filament\Actions\CaptchaDeleteAction;
@@ -124,11 +125,17 @@ class PengajuanProgramKerjasTable
                     CaptchaDeleteAction::make(),
                 ]),
             ])
-            // Aksi massal satu-satunya adalah hapus, sehingga hanya pengajuan yang boleh
-            // dihapus (Draf, Revisi, Ditolak) yang dapat dipilih.
-            ->checkIfRecordIsSelectableUsing(fn (PengajuanProgramKerja $record): bool => $table->getLivewire()::getResource()::canDelete($record))
+            // Aksi massal hanya ajukan dan hapus, sehingga yang dapat dipilih hanyalah
+            // pengajuan yang belum diajukan (Draf, Revisi) atau yang boleh dihapus.
+            ->checkIfRecordIsSelectableUsing(function (PengajuanProgramKerja $record) use ($table): bool {
+                $resource = $table->getLivewire()::getResource();
+
+                return $resource::canDelete($record)
+                    || (AjukanPengajuanBulkAction::belumDiajukan($record) && $resource::currentUserCanAbility('update'));
+            })
             ->toolbarActions([
                 BulkActionGroup::make([
+                    AjukanPengajuanBulkAction::make(),
                     CaptchaDeleteBulkAction::make()
                         ->authorizeIndividualRecords(fn (PengajuanProgramKerja $record): bool => $table->getLivewire()::getResource()::canDelete($record)),
                 ]),
