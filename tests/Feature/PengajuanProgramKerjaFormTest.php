@@ -121,6 +121,89 @@ class PengajuanProgramKerjaFormTest extends TestCase
             ->assertSee('Belum ada pengajuan untuk program kerja ini.');
     }
 
+    public function test_menunggu_pilihan_menampilkan_program_kerja_yang_belum_dianggarkan(): void
+    {
+        $dianggarkan = $this->seedPenawaran();
+        $ditolak = $dianggarkan->replicate()->fill(['name' => 'Seminar Ditolak']);
+        $ditolak->save();
+        $belum = $dianggarkan->replicate()->fill(['name' => 'Pengabdian Desa Binaan']);
+        $belum->save();
+        $dianggarkan->replicate()->fill(['name' => 'Program Nonaktif', 'is_active' => false])->save();
+        $dianggarkan->replicate()->fill([
+            'name' => 'Program Unit Lain',
+            'unit_kerja_id' => UnitKerja::create(['name' => 'Fakultas Hukum'])->id,
+        ])->save();
+
+        foreach ([[$dianggarkan, EnumStatusPengajuan::Draft], [$ditolak, EnumStatusPengajuan::Ditolak]] as [$penawaran, $status]) {
+            PengajuanProgramKerja::create([
+                'penawaran_program_kerja_id' => $penawaran->id,
+                'unit_kerja_id' => $this->unit->id,
+                'alokasi_anggaran' => 1_000_000,
+                'status' => $status->value,
+            ]);
+        }
+
+        // Pengajuan yang ditolak tidak membuat program kerjanya dianggap sudah dianggarkan;
+        // program nonaktif dan program unit lain tidak ikut tampil.
+        Livewire::test(CreatePengajuanProgramKerja::class)
+            ->assertSee('Sudah Dianggarkan')
+            ->assertSee('Belum Dianggarkan (2)')
+            ->assertSee('Pengabdian Desa Binaan')
+            ->assertSee('Seminar Ditolak')
+            ->assertDontSee('Program Nonaktif')
+            ->assertDontSee('Program Unit Lain');
+    }
+
+    public function test_program_kerja_nonaktif_tidak_dapat_dipilih(): void
+    {
+        PaguAnggaran::create([
+            'tahun_kerja_id' => $this->tahunKerja->id,
+            'unit_kerja_id' => $this->unit->id,
+            'amount' => 10_000_000,
+        ]);
+
+        $nonaktif = $this->seedPenawaran();
+        $nonaktif->update(['is_active' => false]);
+
+        Livewire::test(CreatePengajuanProgramKerja::class)
+            ->assertDontSee('Riset Unggulan')
+            ->fillForm([
+                'unit_kerja_id' => $this->unit->id,
+                'penawaran_program_kerja_id' => $nonaktif->id,
+                'alokasi_anggaran' => 1_000_000,
+                'aktifitas' => 'Penyusunan proposal riset.',
+                'deskripsi_kegiatan' => '<p>Rencana kegiatan.</p>',
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['penawaran_program_kerja_id']);
+
+        $this->assertDatabaseCount('pengajuan_program_kerjas', 0);
+    }
+
+    public function test_pengajuan_lama_tetap_menampilkan_program_kerja_yang_kini_nonaktif(): void
+    {
+        $penawaran = $this->seedPenawaran();
+
+        $pengajuan = PengajuanProgramKerja::create([
+            'penawaran_program_kerja_id' => $penawaran->id,
+            'unit_kerja_id' => $this->unit->id,
+            'alokasi_anggaran' => 1_000_000,
+            'aktifitas' => 'Aktivitas lama',
+            'deskripsi_kegiatan' => '<p>Rencana kegiatan.</p>',
+            'status' => EnumStatusPengajuan::Draft->value,
+        ]);
+
+        $penawaran->update(['is_active' => false]);
+
+        Livewire::test(EditPengajuanProgramKerja::class, ['record' => $pengajuan->getRouteKey()])
+            ->assertSee('Riset Unggulan')
+            ->fillForm(['aktifitas' => 'Aktivitas baru'])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame($penawaran->id, $pengajuan->refresh()->penawaran_program_kerja_id);
+    }
+
     public function test_detail_menampilkan_pengajuan_yang_sudah_ada(): void
     {
         $penawaran = $this->seedPenawaran();

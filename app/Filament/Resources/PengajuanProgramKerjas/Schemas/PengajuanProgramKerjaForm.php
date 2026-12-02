@@ -61,7 +61,7 @@ class PengajuanProgramKerjaForm
                 Grid::make(2)
                     ->schema([
                         static::formSection($slot),
-                        static::sidebar(),
+                        static::sidebar($slot),
                     ])->columnSpanFull(),
             ]);
     }
@@ -146,11 +146,21 @@ class PengajuanProgramKerjaForm
                     ->relationship(
                         'penawaranProgramKerja',
                         'name',
-                        fn (Builder $query, Get $get): Builder => KonteksProgramKerja::applySlot(
-                            $query->when(
-                                filled($get('unit_kerja_id')),
-                                fn (Builder $subQuery): Builder => $subQuery->where('unit_kerja_id', $get('unit_kerja_id')),
-                            ),
+                        // Hanya program kerja aktif, sama seperti menu Daftar Program Kerja.
+                        // Program milik pengajuan yang sedang diubah tetap diikutkan agar
+                        // namanya tetap tampil meski program itu kini sudah nonaktif.
+                        fn (Builder $query, Get $get, ?PengajuanProgramKerja $record): Builder => KonteksProgramKerja::applySlot(
+                            $query
+                                ->where(fn (Builder $aktif): Builder => $aktif
+                                    ->where('is_active', true)
+                                    ->when(
+                                        $record?->penawaran_program_kerja_id,
+                                        fn (Builder $milikRecord, int $penawaranId): Builder => $milikRecord->orWhereKey($penawaranId),
+                                    ))
+                                ->when(
+                                    filled($get('unit_kerja_id')),
+                                    fn (Builder $subQuery): Builder => $subQuery->where('unit_kerja_id', $get('unit_kerja_id')),
+                                ),
                             $slot,
                         ),
                     )
@@ -221,17 +231,17 @@ class PengajuanProgramKerjaForm
     /**
      * Kolom kanan: detail program kerja yang dipilih.
      */
-    protected static function sidebar(): Group
+    protected static function sidebar(EnumStatusTahunKerja $slot): Group
     {
         return Group::make()
             ->columnSpan(1)
             ->schema([
                 Section::make('Menunggu Pilihan Program Kerja')
-                    ->description('Pilih program kerja terlebih dahulu untuk melihat detailnya. Berikut anggaran yang sudah dialokasikan pada unit kerja ini.')
+                    ->description('Pilih program kerja terlebih dahulu untuk melihat detailnya. Berikut program kerja unit kerja ini yang sudah dan yang belum dianggarkan.')
                     ->visible(fn (Get $get): bool => ! static::hasPenawaran($get))
                     ->schema([
                         RepeatableEntry::make('menunggu_rincian_alokasi')
-                            ->hiddenLabel()
+                            ->label('Sudah Dianggarkan')
                             ->state(fn (Get $get): array => static::rincianAlokasiRows($get))
                             ->table([
                                 TableColumn::make('Program Kerja'),
@@ -244,6 +254,20 @@ class PengajuanProgramKerjaForm
                                 TextEntry::make('nominal')->money('IDR')->alignment(Alignment::End),
                             ])
                             ->placeholder('Belum ada anggaran yang dialokasikan pada unit kerja ini.'),
+                        RepeatableEntry::make('menunggu_belum_dianggarkan')
+                            ->label(fn (Get $get): string => 'Belum Dianggarkan ('.count(static::programBelumDianggarkanRows($get, $slot)).')')
+                            ->state(fn (Get $get): array => static::programBelumDianggarkanRows($get, $slot))
+                            ->table([
+                                TableColumn::make('Program Kerja'),
+                                TableColumn::make('Bidang'),
+                                TableColumn::make('Kategori'),
+                            ])
+                            ->schema([
+                                TextEntry::make('program')->placeholder('-'),
+                                TextEntry::make('bidang')->placeholder('-'),
+                                TextEntry::make('kategori')->placeholder('-'),
+                            ])
+                            ->placeholder('Seluruh program kerja unit kerja ini sudah dianggarkan.'),
                     ]),
                 static::detailProgramKerjaSection(),
                 static::pengajuanPenawaranSection(),
@@ -475,6 +499,51 @@ class PengajuanProgramKerjaForm
                 'nominal' => $pengajuan->alokasi_anggaran,
             ])
             ->all();
+    }
+
+    /**
+     * Program kerja aktif unit kerja terpilih pada slot tahun kerja menu ini yang
+     * belum punya pengajuan sama sekali (pengajuan yang ditolak tidak dihitung),
+     * sehingga masih dapat dianggarkan. Diurutkan per bidang, kategori, lalu nama.
+     *
+     * @return array<int, array{program: string, bidang: ?string, kategori: ?string}>
+     */
+    protected static function programBelumDianggarkanRows(Get $get, EnumStatusTahunKerja $slot): array
+    {
+        $unitKerjaId = static::unitKerjaId($get);
+
+        if ($unitKerjaId === null) {
+            return [];
+        }
+
+        $kunci = 'pengajuan-program-kerja.belum-dianggarkan.'.$slot->value.'.'.$unitKerjaId;
+
+        if (! app()->bound($kunci)) {
+            app()->instance($kunci, KonteksProgramKerja::applySlot(
+                PenawaranProgramKerja::query()
+                    ->with(['bidang', 'kategori'])
+                    ->where('is_active', true)
+                    ->where('unit_kerja_id', $unitKerjaId)
+                    ->whereDoesntHave('pengajuanProgramKerjas', fn (Builder $query): Builder => $query
+                        ->where('status', '!=', EnumStatusPengajuan::Ditolak->value)),
+                $slot,
+            )
+                ->get()
+                ->sortBy(fn (PenawaranProgramKerja $penawaran): string => implode('|', [
+                    $penawaran->bidang?->name,
+                    $penawaran->kategori?->name,
+                    $penawaran->name,
+                ]))
+                ->map(fn (PenawaranProgramKerja $penawaran): array => [
+                    'program' => $penawaran->name,
+                    'bidang' => $penawaran->bidang?->name,
+                    'kategori' => $penawaran->kategori?->name,
+                ])
+                ->values()
+                ->all());
+        }
+
+        return app($kunci);
     }
 
     protected static function hasPenawaran(Get $get): bool
