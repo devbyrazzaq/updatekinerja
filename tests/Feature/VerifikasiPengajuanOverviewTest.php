@@ -16,6 +16,7 @@ use App\Models\Program;
 use App\Models\TahunKerja;
 use App\Models\UnitKerja;
 use App\Models\User;
+use Filament\Schemas\Components\Tabs\Tab;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -158,5 +159,32 @@ class VerifikasiPengajuanOverviewTest extends TestCase
             ->assertSee('Pagu Unit C')
             ->assertSee('0 pengajuan, 0 diterima')
             ->assertDontSee('dari pagu');
+    }
+
+    public function test_badge_tab_mengikuti_penyaring_unit_kerja(): void
+    {
+        $halaman = Livewire::test(ListVerifikasiPengajuans::class);
+
+        $badgeTanpaPenyaring = $this->badgeTab($halaman->instance());
+
+        $halaman->filterTable('unit_kerja_id', $this->unitB->id);
+
+        $badgeUnitB = $this->badgeTab($halaman->instance());
+
+        $this->assertSame('1', $badgeUnitB['perlu']);
+        $this->assertSame('0', $badgeUnitB['direspon']);
+        $this->assertNotSame($badgeTanpaPenyaring['perlu'], $badgeUnitB['perlu']);
+
+        $halaman->filterTable('unit_kerja_id', $this->unitA->id);
+
+        $this->assertSame('1', $this->badgeTab($halaman->instance())['direspon']);
+    }
+
+    /**
+     * @return array<string, string|null>
+     */
+    private function badgeTab(ListVerifikasiPengajuans $halaman): array
+    {
+        return array_map(fn (Tab $tab): ?string => (string) $tab->getBadge(), $halaman->getCachedTabs());
     }
 }

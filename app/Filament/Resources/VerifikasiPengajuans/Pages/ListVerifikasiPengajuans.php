@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\VerifikasiPengajuans\Pages;
 
+use App\Filament\Actions\LihatPaguAnggaranAction;
 use App\Filament\Actions\ResetPengajuanMelebihiPaguAction;
 use App\Filament\Resources\Concerns\HasVerificationStageTabs;
 use App\Filament\Resources\VerifikasiPengajuans\VerifikasiPengajuanResource;
@@ -63,7 +64,7 @@ class ListVerifikasiPengajuans extends ListRecords
             'rancangan' => Tab::make('Rancangan Biro')
                 ->icon('heroicon-o-pencil-square')
                 ->badgeColor('gray')
-                ->badge($resource::draftStageQuery()->count())
+                ->badge(fn (): int => $this->hitungBadgeTab($resource::draftStageQuery()))
                 ->modifyQueryUsing(fn (Builder $query): Builder => $resource::applyDraftScope($query)),
         ];
     }
@@ -74,6 +75,7 @@ class ListVerifikasiPengajuans extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            LihatPaguAnggaranAction::make(),
             ResetPengajuanMelebihiPaguAction::make(),
         ];
     }

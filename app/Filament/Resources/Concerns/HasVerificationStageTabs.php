@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Builder;
  * Menyediakan tab "Perlu Diverifikasi", "Sudah Direspon", dan "Ditolak" pada halaman
  * List sebuah resource verifikasi. Resource-nya harus memakai
  * {@see HasVerificationStageScopes}.
+ *
+ * Badge tiap tab dihitung saat dirender dan mengikuti penyaring tabel.
  */
 trait HasVerificationStageTabs
 {
@@ -24,12 +26,12 @@ trait HasVerificationStageTabs
         $tabs = [
             'perlu' => Tab::make($this->getPendingTabLabel())
                 ->icon('heroicon-o-inbox-arrow-down')
-                ->badge($resource::pendingStageQuery()->count())
+                ->badge(fn (): int => $this->hitungBadgeTab($resource::pendingStageQuery()))
                 ->modifyQueryUsing(fn (Builder $query): Builder => $resource::applyPendingScope($query)),
             'direspon' => Tab::make($this->getRespondedTabLabel())
                 ->icon('heroicon-o-check-circle')
                 ->badgeColor('success')
-                ->badge($resource::respondedStageQuery()->count())
+                ->badge(fn (): int => $this->hitungBadgeTab($resource::respondedStageQuery()))
                 ->modifyQueryUsing(fn (Builder $query): Builder => $resource::applyRespondedScope($query)),
         ];
 
@@ -37,11 +39,20 @@ trait HasVerificationStageTabs
             $tabs['ditolak'] = Tab::make($this->getRejectedTabLabel())
                 ->icon('heroicon-o-x-circle')
                 ->badgeColor('danger')
-                ->badge($resource::rejectedStageQuery()->count())
+                ->badge(fn (): int => $this->hitungBadgeTab($resource::rejectedStageQuery()))
                 ->modifyQueryUsing(fn (Builder $query): Builder => $resource::applyRejectedScope($query));
         }
 
         return $tabs;
+    }
+
+    /**
+     * Jumlah record sebuah tab setelah penyaring tabel diterapkan, sehingga badge
+     * tab selalu sejalan dengan isi tabel yang sedang disaring.
+     */
+    protected function hitungBadgeTab(Builder $query): int
+    {
+        return $this->applyFiltersToTableQuery($query)->count();
     }
 
     protected function getPendingTabLabel(): string
