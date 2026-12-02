@@ -2,9 +2,11 @@
 
 namespace App\Filament\Resources\PaguAnggarans\Tables;
 
+use App\Enums\EnumStatusPengajuan;
 use App\Filament\Forms\Components\MoneyInput;
 use App\Filament\Resources\PaguAnggarans\PaguAnggaranResource;
 use App\Models\PaguAnggaran;
+use App\Models\PengajuanProgramKerja;
 use App\Models\RealisasiProgramKerja;
 use App\Models\TahunKerja;
 use App\Services\KonteksProgramKerja;
@@ -39,6 +41,7 @@ class PaguAnggaransTable
 
         $referensiMap = static::paguPerTahun($referensiIds->all());
         $penggunaanMap = static::penggunaanPerTahun($tahunKerjas->all());
+        $disetujuiMap = static::pengajuanDisetujuiPerTahun($tahunKerjas->keys()->all());
 
         /** Nominal pembanding satu baris, mengikuti tahun referensi milik tahun kerjanya. */
         $referensi = function (int|string|null $tahunKerjaId, int|string|null $unitKerjaId) use ($tahunKerjas, $referensiMap): float {
@@ -49,6 +52,9 @@ class PaguAnggaransTable
 
         /** Anggaran terpakai satu baris pada tahun kerjanya sendiri. */
         $penggunaan = fn (int|string|null $tahunKerjaId, int|string|null $unitKerjaId): float => $penggunaanMap[$tahunKerjaId][$unitKerjaId] ?? 0.0;
+
+        /** Nominal pengajuan yang sudah disetujui (diterima) satu baris pada tahun kerjanya sendiri. */
+        $disetujui = fn (int|string|null $tahunKerjaId, int|string|null $unitKerjaId): float => $disetujuiMap[$tahunKerjaId][$unitKerjaId] ?? 0.0;
 
         // Selama seluruh tahun yang tampil memakai satu pembanding yang sama, kolomnya
         // menyebut nama tahun itu; bila berbeda-beda, label jatuh ke sebutan umum.
@@ -62,11 +68,6 @@ class PaguAnggaransTable
             ->emptyStateIcon('heroicon-o-currency-dollar')
             ->modifyQueryUsing(fn (Builder $query) => KonteksProgramKerja::applyPerencanaan($query->with('tahunKerja.referensiTahunKerja')))
             ->columns([
-                TextColumn::make('tahunKerja.name')
-                    ->label('Tahun Kerja')
-                    ->badge()
-                    ->color(fn (PaguAnggaran $record): string => $record->tahunKerja?->status?->getColor() ?? 'gray')
-                    ->sortable(),
                 TextColumn::make('unitKerja.name')
                     ->label('Unit Kerja')
                     ->searchable()
@@ -92,6 +93,18 @@ class PaguAnggaransTable
                     ->alignEnd()
                     ->sortable()
                     ->summarize(Sum::make()->label('Total')->money('IDR')),
+                TextColumn::make('disetujui_amount')
+                    ->label('Pengajuan Disetujui')
+                    ->money('IDR')
+                    ->alignEnd()
+                    ->state(fn (PaguAnggaran $record): float => $disetujui($record->tahun_kerja_id, $record->unit_kerja_id))
+                    ->summarize(
+                        Summarizer::make()
+                            ->label('Total')
+                            ->money('IDR')
+                            ->using(fn (QueryBuilder $query): float => (float) static::barisTampil($query)
+                                ->sum(fn (object $row): float => $disetujui($row->tahun_kerja_id, $row->unit_kerja_id))),
+                    ),
                 TextColumn::make('penggunaan_amount')
                     ->label('Penggunaan Anggaran')
                     ->money('IDR')
@@ -179,6 +192,37 @@ class PaguAnggaransTable
 
         foreach (PaguAnggaran::query()->whereIn('tahun_kerja_id', $tahunKerjaIds)->get(['tahun_kerja_id', 'unit_kerja_id', 'amount']) as $pagu) {
             $peta[$pagu->tahun_kerja_id][$pagu->unit_kerja_id] = (float) $pagu->amount;
+        }
+
+        return $peta;
+    }
+
+    /**
+     * Peta nominal pengajuan yang sudah disetujui (status diterima) per unit kerja
+     * untuk sekumpulan tahun kerja: [tahun_kerja_id][unit_kerja_id] => nominal.
+     *
+     * @param  array<int, int>  $tahunKerjaIds
+     * @return array<int, array<int, float>>
+     */
+    protected static function pengajuanDisetujuiPerTahun(array $tahunKerjaIds): array
+    {
+        if ($tahunKerjaIds === []) {
+            return [];
+        }
+
+        $peta = [];
+
+        $baris = PengajuanProgramKerja::query()
+            ->join('penawaran_program_kerjas', 'penawaran_program_kerjas.id', '=', 'pengajuan_program_kerjas.penawaran_program_kerja_id')
+            ->where('pengajuan_program_kerjas.status', EnumStatusPengajuan::Diterima->value)
+            ->whereIn('penawaran_program_kerjas.tahun_kerja_id', $tahunKerjaIds)
+            ->groupBy('penawaran_program_kerjas.tahun_kerja_id', 'pengajuan_program_kerjas.unit_kerja_id')
+            ->selectRaw('penawaran_program_kerjas.tahun_kerja_id as tahun_kerja_id, pengajuan_program_kerjas.unit_kerja_id as unit_kerja_id, SUM(pengajuan_program_kerjas.alokasi_anggaran) as total')
+            ->toBase()
+            ->get();
+
+        foreach ($baris as $row) {
+            $peta[$row->tahun_kerja_id][$row->unit_kerja_id] = (float) $row->total;
         }
 
         return $peta;

@@ -121,6 +121,26 @@ class KonteksDuaTahunTest extends TestCase
             ->assertCanNotSeeTableRecords([$paguPerencanaan]);
     }
 
+    public function test_pagu_anggaran_menampilkan_nominal_pengajuan_disetujui_tanpa_kolom_tahun_kerja(): void
+    {
+        $paguBerjalan = $this->pagu($this->berjalan, 100_000_000);
+        $this->pagu($this->perencanaan, 120_000_000);
+
+        // Hanya pengajuan diterima pada tahun kerja baris itu sendiri yang dijumlahkan.
+        $this->pengajuan($this->penawaran($this->berjalan), EnumStatusPengajuan::Diterima);
+        $this->pengajuan($this->penawaran($this->berjalan), EnumStatusPengajuan::Diterima);
+        $this->pengajuan($this->penawaran($this->berjalan), EnumStatusPengajuan::Diajukan);
+        $this->pengajuan($this->penawaran($this->berjalan), EnumStatusPengajuan::Ditolak);
+        $this->pengajuan($this->penawaran($this->perencanaan), EnumStatusPengajuan::Diterima);
+
+        Livewire::test(ListPaguAnggarans::class)
+            ->assertOk()
+            ->assertTableColumnDoesNotExist('tahunKerja.name')
+            ->assertTableColumnStateSet('disetujui_amount', 20_000_000.0, $paguBerjalan)
+            ->filterTable('tahun_kerja_id', $this->perencanaan->id)
+            ->assertTableColumnStateSet('disetujui_amount', 10_000_000.0, PaguAnggaran::query()->where('tahun_kerja_id', $this->perencanaan->id)->sole());
+    }
+
     public function test_penawaran_memuat_kedua_tahun(): void
     {
         $penawaranBerjalan = $this->penawaran($this->berjalan);
