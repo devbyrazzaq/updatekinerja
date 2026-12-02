@@ -10,7 +10,7 @@
     @endif
 
     <div class="min-w-0 leading-tight">
-        <p class="truncate text-base font-semibold tracking-[-0.02em] text-gray-950 dark:text-white">{{ $nama }}</p>
-        <p class="text-[0.7rem] font-light text-gray-500 dark:text-gray-400">{{ $cakupan }}</p>
+        <p class="app-brand-nama truncate text-base font-semibold tracking-[-0.02em] text-gray-950 dark:text-white">{{ $nama }}</p>
+        <p class="app-brand-instansi text-[0.7rem] font-light text-gray-500 dark:text-gray-400">{{ $cakupan }}</p>
     </div>
 </div>

@@ -1,0 +1,321 @@
+/* ============================================================
+   Gaya shadcn/ui (new-york) untuk Filament v5, di-import oleh theme-shadcn.css
+   (dipilih lewat pengaturan Gaya Tampilan).
+   - Hanya bentuk, border, elevasi, tipografi yang di-override.
+   - Warna tetap dari ->colors() panel; tidak ada hex di sini, semua lewat
+     kelas gray-* / primary-* (gray = Neutral, setara token neutral shadcn).
+   - Light: kanvas putih, menu samping gray-50, border gray-200, shadow-xs.
+     Dark : kanvas gray-950, permukaan gray-900, border white/10.
+   - Radius: kontrol rounded-md, kartu rounded-xl, badge rounded-md (bukan pill).
+   - Ukuran dasar 16px (bawaan peramban); harus sama dengan
+     EnumGayaTampilan::ukuranTeksDasar().
+   ============================================================ */
+
+/* --- Kanvas & tipografi halaman -------------------------------- */
+
+.fi-body {
+    @apply bg-white text-gray-950 dark:bg-gray-950 dark:text-gray-50;
+}
+
+.fi-header-heading {
+    @apply text-2xl font-semibold tracking-tight text-gray-950 dark:text-gray-50;
+}
+
+.fi-header-subheading {
+    @apply mt-1 text-sm text-gray-500 dark:text-gray-400;
+}
+
+.fi-section-header-heading {
+    @apply text-base leading-none font-semibold tracking-tight text-gray-950 dark:text-gray-50;
+}
+
+.fi-section-header-description {
+    @apply text-gray-500 dark:text-gray-400;
+}
+
+.fi-fo-field-label,
+.fi-fieldset > legend {
+    @apply font-medium text-gray-950 dark:text-gray-50;
+}
+
+/* --- Chrome: header & sidebar ------------------------------------ */
+
+.fi-topbar {
+    @apply border-b border-gray-200 bg-white shadow-none ring-0 dark:border-white/10 dark:bg-gray-950;
+}
+
+.fi-sidebar {
+    @apply bg-gray-50 lg:border-e lg:border-gray-200 dark:bg-gray-900 dark:lg:border-white/10;
+}
+
+/* Filament membuat sidebar terbuka transparan di layar lebar; tetap gray-50 agar terpisah dari kanvas. */
+.fi-sidebar.fi-sidebar-open {
+    @apply lg:bg-gray-50 dark:lg:bg-gray-900;
+}
+
+.fi-sidebar-header {
+    @apply ring-gray-200 dark:ring-white/10;
+}
+
+.fi-sidebar-group-label {
+    @apply text-xs font-medium text-gray-500 dark:text-gray-400;
+}
+
+.fi-sidebar-item-btn,
+.fi-sidebar-group-btn {
+    @apply rounded-md;
+}
+
+.fi-sidebar-item-btn {
+    @apply gap-x-2 px-2 py-1.5;
+}
+
+.fi-sidebar-item-label {
+    @apply font-normal text-gray-700 dark:text-gray-300;
+}
+
+.fi-sidebar-item-btn > .fi-icon {
+    @apply text-gray-500 dark:text-gray-400;
+}
+
+.fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn {
+    @apply hover:bg-gray-200/60 focus-visible:bg-gray-200/60 dark:hover:bg-white/5 dark:focus-visible:bg-white/5;
+}
+
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
+    @apply bg-gray-200/60 dark:bg-white/10;
+
+    & > .fi-sidebar-item-label {
+        @apply font-medium text-gray-950 dark:text-white;
+    }
+
+    & > .fi-icon {
+        @apply text-gray-950 dark:text-white;
+    }
+}
+
+/* --- Tombol ------------------------------------------------------ */
+
+.fi-btn {
+    @apply rounded-md font-medium shadow-xs;
+
+    /* Tombol "outline" shadcn: putih, border gray-200, hover abu tipis. */
+    &:not(.fi-outlined):not(.fi-color) {
+        @apply bg-white text-gray-950 ring-gray-200 dark:bg-white/5 dark:text-gray-50 dark:ring-white/15;
+
+        &:not(.fi-disabled):not([disabled]) {
+            @apply hover:bg-gray-100 dark:hover:bg-white/10;
+        }
+    }
+}
+
+.fi-btn-group {
+    @apply rounded-md shadow-xs ring-gray-200 dark:ring-white/15;
+}
+
+.fi-icon-btn {
+    @apply rounded-md;
+}
+
+/* --- Input & form: border tipis + cincin fokus 3px ---------------- */
+
+.fi-input-wrp {
+    @apply rounded-md shadow-xs ring-gray-200 dark:bg-white/5 dark:ring-white/15;
+
+    &:not(.fi-disabled):not(:has(.fi-ac-action:focus)) {
+        @apply focus-within:ring-gray-400 focus-within:outline-[3px] focus-within:outline-gray-400/40 dark:focus-within:ring-gray-500 dark:focus-within:outline-gray-500/40;
+    }
+
+    &.fi-disabled {
+        @apply bg-gray-50 opacity-70 dark:bg-white/5;
+    }
+}
+
+.fi-input::placeholder {
+    @apply text-gray-500 dark:text-gray-400;
+}
+
+.fi-checkbox-input {
+    @apply rounded-sm shadow-xs ring-gray-300 dark:bg-white/5 dark:ring-white/20;
+}
+
+.fi-radio-input {
+    @apply shadow-xs ring-gray-300 dark:bg-white/5 dark:ring-white/20;
+}
+
+.fi-fieldset {
+    @apply rounded-xl border-gray-200 dark:border-white/10;
+}
+
+/* --- Kartu / section --------------------------------------------- */
+
+.fi-section:not(.fi-section-not-contained):not(.fi-aside),
+.fi-section:not(.fi-section-not-contained).fi-aside > .fi-section-content-ctn {
+    @apply rounded-xl bg-white shadow-xs ring-gray-200 dark:bg-gray-900 dark:ring-white/10;
+}
+
+.fi-section:not(.fi-section-not-contained):not(.fi-aside) {
+    & > .fi-section-header {
+        @apply px-6 pt-5 pb-4;
+    }
+
+    &.fi-section-has-header:not(.fi-collapsed) > .fi-section-content-ctn {
+        @apply border-gray-200 dark:border-white/10;
+    }
+
+    &:not(.fi-divided) > .fi-section-content-ctn > .fi-section-content {
+        @apply p-6;
+    }
+
+    & > .fi-section-content-ctn > .fi-section-footer {
+        @apply rounded-b-xl border-gray-200 px-6 py-4 dark:border-white/10;
+    }
+}
+
+/* --- Tabel: header tanpa huruf kapital, baris bergaris tipis ------ */
+
+.fi-ta-ctn {
+    @apply rounded-xl bg-white shadow-xs ring-gray-200 dark:bg-gray-900 dark:ring-white/10;
+}
+
+.fi-ta-header-ctn,
+.fi-ta-header-toolbar {
+    @apply border-gray-200 dark:border-white/10;
+}
+
+.fi-ta-table {
+    @apply divide-gray-200 dark:divide-white/10;
+
+    & > thead > tr {
+        @apply bg-transparent dark:bg-transparent;
+    }
+
+    & > tbody {
+        @apply divide-gray-200 dark:divide-white/10;
+    }
+}
+
+.fi-ta-header-cell {
+    @apply py-2.5 text-sm font-medium text-gray-950 dark:text-gray-50;
+}
+
+.fi-ta-header-cell-sort-btn {
+    @apply text-sm font-medium;
+}
+
+.fi-ta-row {
+    @apply transition-colors hover:bg-gray-50 dark:hover:bg-white/5;
+}
+
+.fi-ta-text-item {
+    @apply text-gray-950 dark:text-gray-50;
+}
+
+.fi-pagination {
+    @apply text-gray-950 dark:text-gray-50;
+}
+
+/* --- Badge: kotak membulat kecil, bukan pill ---------------------- */
+
+.fi-badge {
+    @apply rounded-md font-medium;
+}
+
+/* --- Tab: latar muted, tab aktif putih ber-shadow ----------------- */
+
+.fi-tabs:not(.fi-contained):not(.fi-vertical) {
+    @apply rounded-lg bg-gray-100 p-[3px] shadow-none ring-0 dark:bg-white/5;
+}
+
+.fi-tabs:not(.fi-contained):not(.fi-vertical) .fi-tabs-item {
+    @apply rounded-md text-gray-500 hover:bg-transparent hover:text-gray-950 dark:text-gray-400 dark:hover:bg-transparent dark:hover:text-white;
+
+    &.fi-active {
+        @apply bg-white shadow-sm dark:bg-white/10;
+
+        & .fi-tabs-item-label {
+            @apply text-gray-950 dark:text-white;
+        }
+    }
+}
+
+/* Tab di dalam kartu (contained): gaya underline */
+.fi-tabs.fi-contained:not(.fi-vertical) {
+    @apply border-gray-200 py-0 dark:border-white/10;
+
+    & .fi-tabs-item {
+        @apply -mb-px rounded-none border-b-2 border-transparent px-1 py-3 hover:bg-transparent dark:hover:bg-transparent;
+
+        &.fi-active {
+            @apply border-gray-950 bg-transparent dark:border-white dark:bg-transparent;
+        }
+    }
+}
+
+/* --- Stat card ---------------------------------------------------- */
+
+.fi-wi-stats-overview-stat {
+    @apply rounded-xl p-6 shadow-xs ring-gray-200 dark:bg-gray-900 dark:ring-white/10;
+
+    & .fi-wi-stats-overview-stat-label {
+        @apply text-sm font-medium text-gray-500 dark:text-gray-400;
+    }
+
+    & .fi-wi-stats-overview-stat-value {
+        @apply text-2xl font-semibold tracking-tight text-gray-950 dark:text-gray-50;
+    }
+}
+
+/* --- Dropdown ----------------------------------------------------- */
+
+.fi-dropdown-panel {
+    @apply rounded-md shadow-md ring-gray-200 dark:bg-gray-900 dark:ring-white/10;
+}
+
+.fi-dropdown-list {
+    @apply gap-0 p-1;
+}
+
+.fi-dropdown-list-item {
+    @apply gap-x-2 rounded-sm px-2 py-1.5 text-gray-950 hover:bg-gray-100 focus-visible:bg-gray-100 dark:text-gray-50 dark:hover:bg-white/10 dark:focus-visible:bg-white/10;
+}
+
+.fi-dropdown-header {
+    @apply border-gray-200 dark:border-white/10;
+}
+
+/* --- Modal -------------------------------------------------------- */
+
+.fi-modal > .fi-modal-close-overlay {
+    @apply bg-gray-950/50 dark:bg-gray-950/80;
+}
+
+.fi-modal:not(.fi-modal-slide-over) > .fi-modal-window-ctn > .fi-modal-window {
+    @apply sm:rounded-lg;
+}
+
+.fi-modal > .fi-modal-window-ctn > .fi-modal-window {
+    @apply shadow-lg ring-gray-200 dark:bg-gray-950 dark:ring-white/10;
+
+    & .fi-modal-heading {
+        @apply text-lg leading-none font-semibold text-gray-950 dark:text-white;
+    }
+
+    & .fi-modal-description {
+        @apply text-gray-500 dark:text-gray-400;
+    }
+
+    & .fi-modal-close-btn {
+        @apply rounded-sm opacity-70 hover:opacity-100;
+    }
+}
+
+/* --- Notifikasi & tooltip ---------------------------------------- */
+
+.fi-no-notification:not(.fi-inline) {
+    @apply rounded-lg shadow-lg ring-gray-200 dark:bg-gray-950 dark:ring-white/10;
+}
+
+.fi-simple-main {
+    @apply rounded-xl shadow-xs ring-gray-200 dark:bg-gray-900 dark:ring-white/10;
+}

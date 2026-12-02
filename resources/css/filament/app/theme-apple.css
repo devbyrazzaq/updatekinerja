@@ -1,0 +1,9 @@
+@import '../../../../vendor/filament/filament/resources/css/theme.css';
+
+/* Gaya panel: Apple. Dipilih lewat Pengaturan Sistem → Pengaturan Tema → Gaya Tampilan. */
+@import './apple.css';
+@import './bersama.css';
+
+@source '../../../../app/Filament/**/*';
+@source '../../../../resources/views/filament/**/*';
+@source '../../../../resources/views/components/**/*';

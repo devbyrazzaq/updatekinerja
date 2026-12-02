@@ -16,6 +16,7 @@ use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\View\PanelsRenderHook;
 use Filament\Widgets\AccountWidget;
@@ -38,7 +39,15 @@ class AppPanelProvider extends PanelProvider
             ->id('app')
             ->path('app')
             ->viteTheme('resources/css/filament/app/theme.css')
-            ->font('Plus Jakarta Sans')
+            // Gaya tampilan dari Pengaturan Tema. Dibaca saat panel di-boot (per request),
+            // bukan saat provider didaftarkan, agar database sudah siap; viteTheme() tidak
+            // menerima closure.
+            ->bootUsing(fn (Panel $panel): Panel => $panel->viteTheme(Setting::gayaTampilan()->tema()))
+            // Font isi dari Pengaturan Tema (Bunny Fonts); font judul dipasang oleh
+            // view filament.tema-panel.
+            ->font(fn (): string => Setting::fontIsi()->getLabel())
+            // Lebar area konten; null = bawaan panel (7xl).
+            ->maxContentWidth(fn (): ?Width => Setting::lebarKonten()->width())
             // Brand disusun sendiri agar nama aplikasi, logo, dan keterangan cakupan
             // unit kerja bisa diatur lewat Pengaturan Sistem tanpa mengubah kode.
             ->brandName(fn (): string => Setting::brandNama())
@@ -50,8 +59,8 @@ class AppPanelProvider extends PanelProvider
             // Selain warna utama, palet tambahan didaftarkan agar tiap status realisasi
             // punya warnanya sendiri tanpa ada yang kembar
             // (lihat App\Enums\EnumStatusRealisasi::getColor()).
-            ->colors([
-                'primary' => Color::Amber,
+            ->colors(fn (): array => [
+                'primary' => Setting::warnaPrimaryPalet(),
                 'indigo' => Color::Indigo,
                 'violet' => Color::Violet,
                 'cyan' => Color::Cyan,
@@ -60,42 +69,49 @@ class AppPanelProvider extends PanelProvider
                 'rose' => Color::Rose,
                 'slate' => Color::Slate,
             ])
-            // Sidebar bisa diciutkan di desktop. Saat ciut, hanya ikon grup yang tampil
-            // dan anak menunya muncul sebagai dropdown ketika ikon grup disorot; ikon
-            // tiap menu otomatis disembunyikan Filament saat sidebar terbuka.
-            ->sidebarCollapsibleOnDesktop()
+            // Perilaku menu samping dari Pengaturan Tema. Saat "Jadi Ikon", hanya ikon grup
+            // yang tampil ketika diciutkan dan anak menunya muncul sebagai dropdown; ikon
+            // grup hanya dipasang pada mode itu (Setting::ikonGrupMenu()) karena Filament
+            // menolak grup dan menunya sama-sama berikon. Kondisi awalnya dipasang oleh
+            // view filament.tema-panel.
+            ->sidebarCollapsibleOnDesktop(fn (): bool => Setting::menuSampingCiut()->jadiIkon())
+            ->sidebarFullyCollapsibleOnDesktop(fn (): bool => Setting::menuSampingCiut()->sembunyiPenuh())
+            ->collapsibleNavigationGroups(fn (): bool => Setting::grupMenuLipat()->bisaDilipat())
             ->navigationGroups([
                 // Antrean verifikasi diletakkan tepat di bawah Dashboard agar menjadi
                 // perhatian pertama para verifikator.
                 NavigationGroup::make('Verifikasi Pengajuan')
-                    ->icon(Heroicon::OutlinedShieldCheck),
+                    ->icon(Setting::ikonGrupMenu(Heroicon::OutlinedShieldCheck)),
                 NavigationGroup::make('Verifikasi Realisasi')
-                    ->icon(Heroicon::OutlinedClipboardDocumentCheck),
+                    ->icon(Setting::ikonGrupMenu(Heroicon::OutlinedClipboardDocumentCheck)),
                 NavigationGroup::make('Master Data')
-                    ->icon(Heroicon::OutlinedCircleStack),
+                    ->icon(Setting::ikonGrupMenu(Heroicon::OutlinedCircleStack)),
                 NavigationGroup::make('Anggaran')
-                    ->icon(Heroicon::OutlinedWallet),
+                    ->icon(Setting::ikonGrupMenu(Heroicon::OutlinedWallet)),
                 NavigationGroup::make('Program Kerja')
-                    ->icon(Heroicon::OutlinedBriefcase),
+                    ->icon(Setting::ikonGrupMenu(Heroicon::OutlinedBriefcase)),
                 NavigationGroup::make('Pelaksanaan')
-                    ->icon(Heroicon::OutlinedPlayCircle),
+                    ->icon(Setting::ikonGrupMenu(Heroicon::OutlinedPlayCircle)),
                 NavigationGroup::make('Pemasukan')
-                    ->icon(Heroicon::OutlinedArrowDownTray),
+                    ->icon(Setting::ikonGrupMenu(Heroicon::OutlinedArrowDownTray)),
                 NavigationGroup::make('Verifikasi Pemasukan')
-                    ->icon(Heroicon::OutlinedReceiptPercent),
+                    ->icon(Setting::ikonGrupMenu(Heroicon::OutlinedReceiptPercent)),
                 NavigationGroup::make('Perencanaan')
-                    ->icon(Heroicon::OutlinedCalendarDays),
+                    ->icon(Setting::ikonGrupMenu(Heroicon::OutlinedCalendarDays)),
                 NavigationGroup::make('Verifikasi Pengajuan Perencanaan')
-                    ->icon(Heroicon::OutlinedDocumentMagnifyingGlass),
+                    ->icon(Setting::ikonGrupMenu(Heroicon::OutlinedDocumentMagnifyingGlass)),
                 NavigationGroup::make('Monitoring')
-                    ->icon(Heroicon::OutlinedChartBar),
+                    ->icon(Setting::ikonGrupMenu(Heroicon::OutlinedChartBar)),
                 NavigationGroup::make('Pengguna')
-                    ->icon(Heroicon::OutlinedUsers),
+                    ->icon(Setting::ikonGrupMenu(Heroicon::OutlinedUsers)),
                 NavigationGroup::make('Manajemen Akses')
-                    ->icon(Heroicon::OutlinedKey),
+                    ->icon(Setting::ikonGrupMenu(Heroicon::OutlinedKey)),
                 NavigationGroup::make('Pengaturan Sistem')
-                    ->icon(Heroicon::OutlinedCog6Tooth),
+                    ->icon(Setting::ikonGrupMenu(Heroicon::OutlinedCog6Tooth)),
             ])
+            // Warna menu samping, navbar atas, latar konten, ukuran teks, dan font judul
+            // dari Pengaturan Tema; dicetak sesudah theme.css agar menimpanya.
+            ->renderHook(PanelsRenderHook::STYLES_AFTER, fn (): View => view('filament.tema-panel'))
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->discoverClusters(in: app_path('Filament/Clusters'), for: 'App\Filament\Clusters')

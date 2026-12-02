@@ -2,7 +2,24 @@
 
 namespace App\Models;
 
+use App\Enums\EnumCiutMenuSamping;
+use App\Enums\EnumFontPanel;
+use App\Enums\EnumGayaTampilan;
+use App\Enums\EnumJarakKonten;
 use App\Enums\EnumJenisLatarMasuk;
+use App\Enums\EnumJenisLatarPanel;
+use App\Enums\EnumKondisiAwalGrupMenu;
+use App\Enums\EnumKondisiAwalMenuSamping;
+use App\Enums\EnumLebarKonten;
+use App\Enums\EnumLipatGrupMenu;
+use App\Enums\EnumUkuranTeks;
+use App\Enums\EnumWarnaBilahPanel;
+use App\Enums\EnumWarnaModeGelap;
+use App\Enums\EnumWarnaPrimary;
+use App\Services\WarnaTema;
+use BackedEnum;
+use Closure;
+use Filament\Support\Colors\Color;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
@@ -171,6 +188,205 @@ class Setting extends Model
     public const PENANDATANGAN_KOTA = 'penandatangan_kota';
 
     /**
+     * Disk penyimpanan berkas pengaturan. Logo dan latar perlu URL tetap karena ikut
+     * tampil pada halaman yang belum terautentikasi.
+     */
+    public const DISK = 'public';
+
+    /**
+     * Gaya tampilan panel (bentuk & tipografi komponen); lihat EnumGayaTampilan.
+     */
+    public const GAYA_TAMPILAN = 'gaya_tampilan';
+
+    /**
+     * Ukuran teks dasar panel; lihat EnumUkuranTeks.
+     */
+    public const UKURAN_TEKS = 'ukuran_teks';
+
+    /**
+     * Font isi panel (teks tabel, form, menu); lihat EnumFontPanel.
+     */
+    public const FONT_ISI = 'font_isi';
+
+    /**
+     * Font judul halaman, section, modal, dan nama aplikasi; kosong = sama dengan font isi.
+     */
+    public const FONT_JUDUL = 'font_judul';
+
+    /**
+     * Lebar maksimum area konten; lihat EnumLebarKonten.
+     */
+    public const LEBAR_KONTEN = 'lebar_konten';
+
+    /**
+     * Jarak tepi (padding) area konten; lihat EnumJarakKonten.
+     */
+    public const JARAK_KONTEN = 'jarak_konten';
+
+    /**
+     * Apakah menu samping bisa diciutkan di desktop; lihat EnumCiutMenuSamping.
+     */
+    public const MENU_SAMPING_CIUT = 'menu_samping_ciut';
+
+    /**
+     * Kondisi awal menu samping di desktop saat bisa diciutkan; lihat
+     * EnumKondisiAwalMenuSamping.
+     */
+    public const MENU_SAMPING_AWAL = 'menu_samping_awal';
+
+    /**
+     * Kunci localStorage peramban yang menyimpan penanda kondisi awal menu samping terakhir
+     * yang sudah dipasang (lihat penandaMenuSamping()).
+     */
+    public const PENANDA_MENU_SAMPING_STORAGE = 'pengaturan-tema:menu-samping';
+
+    /**
+     * Apakah grup (induk) menu samping bisa dilipat; lihat EnumLipatGrupMenu.
+     */
+    public const GRUP_MENU_LIPAT = 'grup_menu_lipat';
+
+    /**
+     * Kondisi awal grup menu samping saat bisa dilipat; lihat EnumKondisiAwalGrupMenu.
+     */
+    public const GRUP_MENU_AWAL = 'grup_menu_awal';
+
+    /**
+     * Kunci localStorage peramban yang menyimpan penanda kondisi awal grup menu terakhir yang
+     * sudah dipasang (lihat penandaGrupMenu()).
+     */
+    public const PENANDA_GRUP_MENU_STORAGE = 'pengaturan-tema:grup-menu';
+
+    /**
+     * Warna primary panel; lihat EnumWarnaPrimary.
+     */
+    public const WARNA_PRIMARY = 'warna_primary';
+
+    /**
+     * Kode hex warna primary saat pilihannya Kustom.
+     */
+    public const WARNA_PRIMARY_KUSTOM = 'warna_primary_kustom';
+
+    /**
+     * Warna latar menu samping (sidebar); lihat EnumWarnaBilahPanel.
+     */
+    public const WARNA_SIDEBAR = 'warna_sidebar';
+
+    /**
+     * Kode hex latar menu samping saat pilihannya Kustom.
+     */
+    public const WARNA_SIDEBAR_KUSTOM = 'warna_sidebar_kustom';
+
+    /**
+     * Warna latar navbar atas (topbar); lihat EnumWarnaBilahPanel.
+     */
+    public const WARNA_TOPBAR = 'warna_topbar';
+
+    /**
+     * Kode hex latar navbar atas saat pilihannya Kustom.
+     */
+    public const WARNA_TOPBAR_KUSTOM = 'warna_topbar_kustom';
+
+    /**
+     * Cara menentukan warna menu samping saat mode gelap; lihat EnumWarnaModeGelap.
+     */
+    public const WARNA_SIDEBAR_GELAP_JENIS = 'warna_sidebar_gelap_jenis';
+
+    /**
+     * Kode hex menu samping mode gelap saat pilihannya Manual.
+     */
+    public const WARNA_SIDEBAR_GELAP_KUSTOM = 'warna_sidebar_gelap_kustom';
+
+    /**
+     * Cara menentukan warna navbar atas saat mode gelap; lihat EnumWarnaModeGelap.
+     */
+    public const WARNA_TOPBAR_GELAP_JENIS = 'warna_topbar_gelap_jenis';
+
+    /**
+     * Kode hex navbar atas mode gelap saat pilihannya Manual.
+     */
+    public const WARNA_TOPBAR_GELAP_KUSTOM = 'warna_topbar_gelap_kustom';
+
+    /**
+     * Cara menentukan warna latar polos / overlay saat mode gelap; lihat EnumWarnaModeGelap.
+     */
+    public const LATAR_PANEL_GELAP_JENIS = 'latar_panel_gelap_jenis';
+
+    /**
+     * Kode hex latar polos / overlay mode gelap saat pilihannya Manual.
+     */
+    public const LATAR_PANEL_GELAP_WARNA = 'latar_panel_gelap_warna';
+
+    /**
+     * Seberapa jauh warna Otomatis mode gelap diturunkan dari warna mode terang (0–100):
+     * 0 = sama persis, 100 = hitam.
+     */
+    public const MODE_GELAP_INTENSITAS = 'mode_gelap_intensitas';
+
+    /**
+     * Jenis latar area konten panel; lihat EnumJenisLatarPanel.
+     */
+    public const LATAR_PANEL_JENIS = 'latar_panel_jenis';
+
+    /**
+     * Kode hex latar area konten saat jenisnya Warna Polos.
+     */
+    public const LATAR_PANEL_WARNA = 'latar_panel_warna';
+
+    /**
+     * Path gambar latar area konten pada disk publik.
+     */
+    public const LATAR_PANEL_GAMBAR = 'latar_panel_gambar';
+
+    /**
+     * Opacity gambar latar dalam persen (0–100).
+     */
+    public const LATAR_PANEL_GAMBAR_OPACITY = 'latar_panel_gambar_opacity';
+
+    /**
+     * Kode hex warna overlay yang menutup gambar latar.
+     */
+    public const LATAR_PANEL_OVERLAY_WARNA = 'latar_panel_overlay_warna';
+
+    /**
+     * Opacity overlay dalam persen (0–100); 0 berarti tanpa overlay.
+     */
+    public const LATAR_PANEL_OVERLAY_OPACITY = 'latar_panel_overlay_opacity';
+
+    /**
+     * Batas opacity overlay mulai dianggap menentukan warna latar, sehingga warna teks judul
+     * halaman menyesuaikan warna overlay.
+     */
+    public const LATAR_PANEL_OVERLAY_DOMINAN = 40;
+
+    /**
+     * Kunci pengaturan yang dikembalikan oleh tombol "Kembalikan ke Bawaan" di halaman
+     * Pengaturan Tema.
+     *
+     * @var list<string>
+     */
+    public const KUNCI_TEMA = [
+        self::WARNA_PRIMARY,
+        self::WARNA_PRIMARY_KUSTOM,
+        self::WARNA_SIDEBAR,
+        self::WARNA_SIDEBAR_KUSTOM,
+        self::WARNA_TOPBAR,
+        self::WARNA_TOPBAR_KUSTOM,
+        self::LATAR_PANEL_JENIS,
+        self::LATAR_PANEL_WARNA,
+        self::LATAR_PANEL_GAMBAR,
+        self::LATAR_PANEL_GAMBAR_OPACITY,
+        self::LATAR_PANEL_OVERLAY_WARNA,
+        self::LATAR_PANEL_OVERLAY_OPACITY,
+        self::WARNA_SIDEBAR_GELAP_JENIS,
+        self::WARNA_SIDEBAR_GELAP_KUSTOM,
+        self::WARNA_TOPBAR_GELAP_JENIS,
+        self::WARNA_TOPBAR_GELAP_KUSTOM,
+        self::LATAR_PANEL_GELAP_JENIS,
+        self::LATAR_PANEL_GELAP_WARNA,
+        self::MODE_GELAP_INTENSITAS,
+    ];
+
+    /**
      * Nilai bawaan yang dipakai selama pengaturan belum pernah disimpan.
      *
      * @var array<string, int|string>
@@ -200,6 +416,35 @@ class Setting extends Model
         self::PENANDATANGAN_NAMA => '',
         self::PENANDATANGAN_NOMOR => '',
         self::PENANDATANGAN_KOTA => '',
+        self::GAYA_TAMPILAN => EnumGayaTampilan::Apple->value,
+        self::UKURAN_TEKS => EnumUkuranTeks::Px16->value,
+        self::FONT_ISI => EnumFontPanel::PlusJakartaSans->value,
+        self::FONT_JUDUL => '',
+        self::LEBAR_KONTEN => EnumLebarKonten::Bawaan->value,
+        self::JARAK_KONTEN => EnumJarakKonten::Bawaan->value,
+        self::MENU_SAMPING_CIUT => EnumCiutMenuSamping::Ikon->value,
+        self::MENU_SAMPING_AWAL => EnumKondisiAwalMenuSamping::Terbuka->value,
+        self::GRUP_MENU_LIPAT => EnumLipatGrupMenu::Ya->value,
+        self::GRUP_MENU_AWAL => EnumKondisiAwalGrupMenu::Bawaan->value,
+        self::WARNA_PRIMARY => EnumWarnaPrimary::Amber->value,
+        self::WARNA_PRIMARY_KUSTOM => '',
+        self::WARNA_SIDEBAR => EnumWarnaBilahPanel::Bawaan->value,
+        self::WARNA_SIDEBAR_KUSTOM => '',
+        self::WARNA_TOPBAR => EnumWarnaBilahPanel::Bawaan->value,
+        self::WARNA_TOPBAR_KUSTOM => '',
+        self::LATAR_PANEL_JENIS => EnumJenisLatarPanel::Bawaan->value,
+        self::LATAR_PANEL_WARNA => '',
+        self::LATAR_PANEL_GAMBAR => '',
+        self::LATAR_PANEL_GAMBAR_OPACITY => 100,
+        self::LATAR_PANEL_OVERLAY_WARNA => '#000000',
+        self::LATAR_PANEL_OVERLAY_OPACITY => 0,
+        self::WARNA_SIDEBAR_GELAP_JENIS => EnumWarnaModeGelap::Otomatis->value,
+        self::WARNA_SIDEBAR_GELAP_KUSTOM => '',
+        self::WARNA_TOPBAR_GELAP_JENIS => EnumWarnaModeGelap::Otomatis->value,
+        self::WARNA_TOPBAR_GELAP_KUSTOM => '',
+        self::LATAR_PANEL_GELAP_JENIS => EnumWarnaModeGelap::Otomatis->value,
+        self::LATAR_PANEL_GELAP_WARNA => '',
+        self::MODE_GELAP_INTENSITAS => 60,
     ];
 
     protected const CACHE_KEY = 'settings.all';
@@ -618,5 +863,512 @@ class Setting extends Model
         $disk = Storage::disk(self::MASUK_LATAR_DISK);
 
         return $disk->exists($path) ? $disk->url($path) : null;
+    }
+
+    /**
+     * Teks pengaturan opsional, `null` bila kosong.
+     */
+    protected static function teksOpsional(string $key): ?string
+    {
+        $teks = trim((string) static::get($key));
+
+        return $teks !== '' ? $teks : null;
+    }
+
+    /**
+     * URL berkas pada disk publik, `null` bila path kosong atau berkasnya sudah tidak ada.
+     */
+    protected static function urlBerkas(?string $path): ?string
+    {
+        if ($path === null) {
+            return null;
+        }
+
+        $disk = Storage::disk(self::DISK);
+
+        return $disk->exists($path) ? $disk->url($path) : null;
+    }
+
+    public static function gayaTampilan(): EnumGayaTampilan
+    {
+        return EnumGayaTampilan::tryFrom((string) static::get(self::GAYA_TAMPILAN))
+            ?? EnumGayaTampilan::from(self::DEFAULTS[self::GAYA_TAMPILAN]);
+    }
+
+    public static function ukuranTeks(): EnumUkuranTeks
+    {
+        return EnumUkuranTeks::tryFrom((string) static::get(self::UKURAN_TEKS))
+            ?? EnumUkuranTeks::from(self::DEFAULTS[self::UKURAN_TEKS]);
+    }
+
+    /**
+     * Ukuran teks dasar yang benar-benar berlaku (px): pilihan pengguna, atau bawaan gaya.
+     */
+    public static function ukuranTeksPx(): int
+    {
+        return static::ukuranTeks()->px() ?? static::gayaTampilan()->ukuranTeksDasar();
+    }
+
+    /**
+     * Nilai `font-size` untuk `html.fi` bila ukuran teks menimpa bawaan gaya, dalam persen
+     * dari 16px agar tetap ikut setelan ukuran font peramban; `null` = biarkan file gaya.
+     */
+    public static function ukuranTeksCss(): ?string
+    {
+        $px = static::ukuranTeks()->px();
+
+        return $px === null ? null : rtrim(rtrim(number_format($px / 16 * 100, 4, '.', ''), '0'), '.').'%';
+    }
+
+    public static function fontIsi(): EnumFontPanel
+    {
+        return EnumFontPanel::tryFrom((string) static::get(self::FONT_ISI))
+            ?? EnumFontPanel::from(self::DEFAULTS[self::FONT_ISI]);
+    }
+
+    /**
+     * Font judul yang berbeda dari font isi; `null` berarti judul memakai font isi.
+     */
+    public static function fontJudul(): ?EnumFontPanel
+    {
+        $font = EnumFontPanel::tryFrom((string) static::get(self::FONT_JUDUL));
+
+        return $font === static::fontIsi() ? null : $font;
+    }
+
+    public static function lebarKonten(): EnumLebarKonten
+    {
+        return EnumLebarKonten::tryFrom((string) static::get(self::LEBAR_KONTEN))
+            ?? EnumLebarKonten::Bawaan;
+    }
+
+    public static function jarakKonten(): EnumJarakKonten
+    {
+        return EnumJarakKonten::tryFrom((string) static::get(self::JARAK_KONTEN))
+            ?? EnumJarakKonten::Bawaan;
+    }
+
+    public static function menuSampingCiut(): EnumCiutMenuSamping
+    {
+        return EnumCiutMenuSamping::tryFrom((string) static::get(self::MENU_SAMPING_CIUT))
+            ?? EnumCiutMenuSamping::from(self::DEFAULTS[self::MENU_SAMPING_CIUT]);
+    }
+
+    /**
+     * Kondisi awal menu samping yang benar-benar berlaku: selalu Terbuka bila menu samping
+     * tidak bisa diciutkan.
+     */
+    public static function menuSampingAwal(): EnumKondisiAwalMenuSamping
+    {
+        if (! static::menuSampingCiut()->bisaDiciutkan()) {
+            return EnumKondisiAwalMenuSamping::Terbuka;
+        }
+
+        return EnumKondisiAwalMenuSamping::tryFrom((string) static::get(self::MENU_SAMPING_AWAL))
+            ?? EnumKondisiAwalMenuSamping::Terbuka;
+    }
+
+    /**
+     * Penanda kombinasi pengaturan menu samping yang sedang berlaku, mis. `ikon:diciutkan`.
+     * Peramban menyimpan penanda terakhir yang sudah dipasang; bila berbeda (pertama kali
+     * dibuka atau admin mengubah pengaturan), kondisi awal dipasang ulang sekali.
+     */
+    public static function penandaMenuSamping(): string
+    {
+        return static::menuSampingCiut()->value.':'.static::menuSampingAwal()->value;
+    }
+
+    /**
+     * Ikon grup (induk) menu untuk `NavigationGroup::icon()`, hanya dipasang saat menu samping
+     * "Jadi Ikon": saat diciutkan hanya ikon grup yang tampil dan diklik memunculkan daftar
+     * menunya; saat terbuka menu tampil menjorok di bawah judul grup. Di mode lain ikon tetap
+     * di tiap menu, karena Filament menolak grup dan menunya sama-sama berikon.
+     *
+     * @return Closure(): (string|BackedEnum|null)
+     */
+    public static function ikonGrupMenu(string|BackedEnum $ikon): Closure
+    {
+        return fn (): string|BackedEnum|null => static::menuSampingCiut()->jadiIkon() ? $ikon : null;
+    }
+
+    public static function grupMenuLipat(): EnumLipatGrupMenu
+    {
+        return EnumLipatGrupMenu::tryFrom((string) static::get(self::GRUP_MENU_LIPAT))
+            ?? EnumLipatGrupMenu::Ya;
+    }
+
+    /**
+     * Kondisi awal grup menu yang benar-benar berlaku: selalu Semua Terbuka bila grup tidak
+     * bisa dilipat — Filament tetap menyembunyikan isi grup yang tercatat terlipat walau
+     * grupnya tidak bisa dilipat, jadi catatan itu harus dikosongkan.
+     */
+    public static function grupMenuAwal(): EnumKondisiAwalGrupMenu
+    {
+        if (! static::grupMenuLipat()->bisaDilipat()) {
+            return EnumKondisiAwalGrupMenu::Terbuka;
+        }
+
+        return EnumKondisiAwalGrupMenu::tryFrom((string) static::get(self::GRUP_MENU_AWAL))
+            ?? EnumKondisiAwalGrupMenu::Bawaan;
+    }
+
+    /**
+     * Penanda kombinasi pengaturan grup menu yang sedang berlaku, mis. `ya:terlipat`; cara
+     * kerjanya sama dengan penandaMenuSamping().
+     */
+    public static function penandaGrupMenu(): string
+    {
+        return static::grupMenuLipat()->value.':'.static::grupMenuAwal()->value;
+    }
+
+    public static function warnaPrimary(): EnumWarnaPrimary
+    {
+        return EnumWarnaPrimary::tryFrom((string) static::get(self::WARNA_PRIMARY))
+            ?? EnumWarnaPrimary::from(self::DEFAULTS[self::WARNA_PRIMARY]);
+    }
+
+    public static function warnaPrimaryKustom(): ?string
+    {
+        return static::hexSah(static::get(self::WARNA_PRIMARY_KUSTOM));
+    }
+
+    /**
+     * Palet primary yang dipasang di panel. Kustom dengan kode hex kosong atau tidak sah
+     * turun ke warna primary bawaan, supaya panel tidak pernah tampil tanpa warna utama.
+     *
+     * @return array<int, string>
+     */
+    public static function warnaPrimaryPalet(): array
+    {
+        return static::paletPrimary(static::warnaPrimary(), static::warnaPrimaryKustom());
+    }
+
+    /**
+     * Palet primary dari pilihan dan kode hex kustom tertentu — dipakai juga oleh pratinjau
+     * form yang belum disimpan.
+     *
+     * @return array<int, string>
+     */
+    public static function paletPrimary(EnumWarnaPrimary $warna, ?string $kustom): array
+    {
+        $kustom = static::hexSah($kustom);
+
+        return match (true) {
+            $warna !== EnumWarnaPrimary::Kustom => $warna->palet(),
+            $kustom !== null => Color::hex($kustom),
+            default => Color::Amber,
+        };
+    }
+
+    public static function modeGelapIntensitas(): int
+    {
+        return static::persen(self::MODE_GELAP_INTENSITAS);
+    }
+
+    public static function modeGelapJenis(string $kunci): EnumWarnaModeGelap
+    {
+        return EnumWarnaModeGelap::tryFrom((string) static::get($kunci))
+            ?? EnumWarnaModeGelap::Otomatis;
+    }
+
+    /**
+     * Warna mode gelap sebuah bagian panel: kode hex Manual bila sah, selain itu diturunkan
+     * dari warna mode terang sesuai intensitas.
+     */
+    public static function warnaModeGelap(string $warnaTerang, EnumWarnaModeGelap $jenis, mixed $manual, int $intensitas): string
+    {
+        $manual = static::hexSah($manual);
+
+        if ($jenis === EnumWarnaModeGelap::Manual && $manual !== null) {
+            return $manual;
+        }
+
+        return WarnaTema::modeGelap($warnaTerang, $intensitas) ?? $warnaTerang;
+    }
+
+    public static function warnaSidebar(): EnumWarnaBilahPanel
+    {
+        return EnumWarnaBilahPanel::tryFrom((string) static::get(self::WARNA_SIDEBAR))
+            ?? EnumWarnaBilahPanel::Bawaan;
+    }
+
+    public static function warnaSidebarKustom(): ?string
+    {
+        return static::hexSah(static::get(self::WARNA_SIDEBAR_KUSTOM));
+    }
+
+    public static function warnaTopbar(): EnumWarnaBilahPanel
+    {
+        return EnumWarnaBilahPanel::tryFrom((string) static::get(self::WARNA_TOPBAR))
+            ?? EnumWarnaBilahPanel::Bawaan;
+    }
+
+    public static function warnaTopbarKustom(): ?string
+    {
+        return static::hexSah(static::get(self::WARNA_TOPBAR_KUSTOM));
+    }
+
+    public static function latarPanelJenis(): EnumJenisLatarPanel
+    {
+        return EnumJenisLatarPanel::tryFrom((string) static::get(self::LATAR_PANEL_JENIS))
+            ?? EnumJenisLatarPanel::Bawaan;
+    }
+
+    public static function latarPanelWarna(): ?string
+    {
+        return static::hexSah(static::get(self::LATAR_PANEL_WARNA));
+    }
+
+    public static function latarPanelGambarPath(): ?string
+    {
+        return static::teksOpsional(self::LATAR_PANEL_GAMBAR);
+    }
+
+    public static function latarPanelGambarUrl(): ?string
+    {
+        return static::urlBerkas(static::latarPanelGambarPath());
+    }
+
+    public static function latarPanelGambarOpacity(): int
+    {
+        return static::persen(self::LATAR_PANEL_GAMBAR_OPACITY);
+    }
+
+    public static function latarPanelOverlayWarna(): string
+    {
+        return static::hexSah(static::get(self::LATAR_PANEL_OVERLAY_WARNA)) ?? '#000000';
+    }
+
+    public static function latarPanelOverlayOpacity(): int
+    {
+        return static::persen(self::LATAR_PANEL_OVERLAY_OPACITY);
+    }
+
+    /**
+     * Gaya latar area konten yang benar-benar dipasang; `null` berarti memakai latar
+     * bawaan tema. Warna Polos tanpa kode hex sah atau Gambar yang berkasnya hilang turun ke
+     * bawaan, supaya panel tidak pernah tampil berlatar rusak.
+     *
+     * `teksTerang` menandai latar yang gelap sehingga judul halaman perlu berwarna terang;
+     * `null` berarti warna judul mengikuti tema.
+     *
+     * Kunci `*ModeGelap` adalah pasangannya saat mode gelap aktif.
+     *
+     * @return array{warna: ?string, warnaModeGelap: ?string, gambar: ?string, opacityGambar: float, overlay: ?string, overlayModeGelap: ?string, opacityOverlay: float, teksTerang: ?bool, teksTerangModeGelap: ?bool}|null
+     */
+    public static function gayaLatarPanel(): ?array
+    {
+        switch (static::latarPanelJenis()) {
+            case EnumJenisLatarPanel::Warna:
+                $warna = static::latarPanelWarna();
+
+                if ($warna === null) {
+                    return null;
+                }
+
+                $warnaGelap = static::latarModeGelap($warna);
+
+                return [
+                    'warna' => $warna,
+                    'warnaModeGelap' => $warnaGelap,
+                    'gambar' => null,
+                    'opacityGambar' => 1.0,
+                    'overlay' => null,
+                    'overlayModeGelap' => null,
+                    'opacityOverlay' => 0.0,
+                    'teksTerang' => static::hexGelap($warna),
+                    'teksTerangModeGelap' => static::hexGelap($warnaGelap),
+                ];
+
+            case EnumJenisLatarPanel::Gambar:
+                $gambar = static::latarPanelGambarUrl();
+
+                if ($gambar === null) {
+                    return null;
+                }
+
+                $overlay = static::latarPanelOverlayWarna();
+                $overlayGelap = static::latarModeGelap($overlay);
+                $opacityOverlay = static::latarPanelOverlayOpacity();
+                $dominan = $opacityOverlay >= self::LATAR_PANEL_OVERLAY_DOMINAN;
+
+                return [
+                    'warna' => null,
+                    'warnaModeGelap' => null,
+                    'gambar' => $gambar,
+                    'opacityGambar' => static::latarPanelGambarOpacity() / 100,
+                    'overlay' => $opacityOverlay > 0 ? $overlay : null,
+                    'overlayModeGelap' => $opacityOverlay > 0 ? $overlayGelap : null,
+                    'opacityOverlay' => $opacityOverlay / 100,
+                    'teksTerang' => $dominan ? static::hexGelap($overlay) : null,
+                    'teksTerangModeGelap' => $dominan ? static::hexGelap($overlayGelap) : null,
+                ];
+
+            default:
+                return null;
+        }
+    }
+
+    /**
+     * Warna latar polos / overlay versi mode gelap.
+     */
+    protected static function latarModeGelap(string $warnaTerang): string
+    {
+        return static::warnaModeGelap(
+            $warnaTerang,
+            static::modeGelapJenis(self::LATAR_PANEL_GELAP_JENIS),
+            static::get(self::LATAR_PANEL_GELAP_WARNA),
+            static::modeGelapIntensitas(),
+        );
+    }
+
+    /**
+     * Nilai persen pengaturan, dibatasi ke 0–100.
+     */
+    protected static function persen(string $key): int
+    {
+        return max(0, min(100, (int) static::get($key)));
+    }
+
+    /**
+     * Mengembalikan seluruh warna Pengaturan Tema (primary, menu samping, navbar atas, dan
+     * latar konten) ke bawaan sekaligus membuang gambar latar yang pernah diunggah, karena
+     * setelah ini tidak ada lagi yang merujuknya.
+     */
+    public static function pulihkanBawaanTema(): void
+    {
+        $gambar = static::latarPanelGambarPath();
+        $disk = Storage::disk(self::DISK);
+
+        if ($gambar !== null && $disk->exists($gambar)) {
+            $disk->delete($gambar);
+        }
+
+        foreach (self::KUNCI_TEMA as $kunci) {
+            static::set($kunci, self::DEFAULTS[$kunci]);
+        }
+    }
+
+    /**
+     * Gaya warna menu samping yang benar-benar dipasang; `null` berarti memakai tampilan
+     * bawaan tema.
+     *
+     * @return array{latar: string, gelap: bool}|null
+     */
+    public static function gayaSidebar(): ?array
+    {
+        return static::gayaBilah(
+            static::warnaSidebar(),
+            static::warnaSidebarKustom(),
+            static::modeGelapJenis(self::WARNA_SIDEBAR_GELAP_JENIS),
+            static::get(self::WARNA_SIDEBAR_GELAP_KUSTOM),
+            static::modeGelapIntensitas(),
+            static::warnaPrimaryPalet(),
+        );
+    }
+
+    /**
+     * Gaya warna navbar atas yang benar-benar dipasang; `null` berarti memakai tampilan
+     * bawaan tema.
+     *
+     * @return array{latar: string, gelap: bool}|null
+     */
+    public static function gayaTopbar(): ?array
+    {
+        return static::gayaBilah(
+            static::warnaTopbar(),
+            static::warnaTopbarKustom(),
+            static::modeGelapJenis(self::WARNA_TOPBAR_GELAP_JENIS),
+            static::get(self::WARNA_TOPBAR_GELAP_KUSTOM),
+            static::modeGelapIntensitas(),
+            static::warnaPrimaryPalet(),
+        );
+    }
+
+    /**
+     * Warna latar CSS sebuah bilah beserta penanda apakah latarnya gelap (teks di atasnya
+     * putih), untuk mode terang dan pasangannya di mode gelap. Kustom tanpa kode hex yang
+     * sah diperlakukan sebagai bawaan. Pilihan Gelap sudah gelap, jadi versi Otomatisnya
+     * tetap abu tergelap. Publik karena dipakai juga oleh pratinjau form.
+     *
+     * @param  array<int, string>  $paletPrimary
+     * @return array{latar: string, gelap: bool, latarModeGelap: string, gelapModeGelap: bool}|null
+     */
+    public static function gayaBilah(
+        EnumWarnaBilahPanel $jenis,
+        ?string $hex,
+        EnumWarnaModeGelap $jenisModeGelap,
+        mixed $hexModeGelap,
+        int $intensitas,
+        array $paletPrimary,
+    ): ?array {
+        $hex = static::hexSah($hex);
+
+        [$latar, $gelap, $sumber] = match ($jenis) {
+            EnumWarnaBilahPanel::Bawaan => [null, false, null],
+            EnumWarnaBilahPanel::Primary => ['var(--primary-600)', true, $paletPrimary[600] ?? null],
+            EnumWarnaBilahPanel::Gelap => ['var(--gray-950)', true, null],
+            EnumWarnaBilahPanel::Kustom => [$hex, $hex !== null && static::hexGelap($hex), $hex],
+        };
+
+        if ($latar === null) {
+            return null;
+        }
+
+        $latarModeGelap = match (true) {
+            $jenisModeGelap === EnumWarnaModeGelap::Manual && static::hexSah($hexModeGelap) !== null => static::hexSah($hexModeGelap),
+            $sumber === null => $latar,
+            default => static::warnaModeGelap($sumber, EnumWarnaModeGelap::Otomatis, null, $intensitas),
+        };
+
+        return [
+            'latar' => $latar,
+            'gelap' => $gelap,
+            'latarModeGelap' => $latarModeGelap,
+            'gelapModeGelap' => str_starts_with($latarModeGelap, '#') ? static::hexGelap($latarModeGelap) : true,
+        ];
+    }
+
+    /**
+     * Kode hex yang dinormalkan ke bentuk `#rrggbb` huruf kecil, `null` bila kosong atau
+     * bukan kode hex — dipakai juga sebagai aturan validasi isian.
+     */
+    public static function hexSah(mixed $hex): ?string
+    {
+        $hex = strtolower(trim((string) $hex));
+
+        if (preg_match('/^#?([0-9a-f]{3}|[0-9a-f]{6})$/', $hex, $cocok) !== 1) {
+            return null;
+        }
+
+        $digit = $cocok[1];
+
+        if (strlen($digit) === 3) {
+            $digit = $digit[0].$digit[0].$digit[1].$digit[1].$digit[2].$digit[2];
+        }
+
+        return '#'.$digit;
+    }
+
+    /**
+     * Apakah teks putih lebih terbaca daripada teks hitam di atas warna ini (perbandingan
+     * kontras WCAG terhadap luminans relatif).
+     */
+    public static function hexGelap(string $hex): bool
+    {
+        $hex = static::hexSah($hex) ?? '#ffffff';
+
+        $kanal = array_map(
+            static function (string $pasangan): float {
+                $nilai = hexdec($pasangan) / 255;
+
+                return $nilai <= 0.03928 ? $nilai / 12.92 : (($nilai + 0.055) / 1.055) ** 2.4;
+            },
+            str_split(substr($hex, 1), 2),
+        );
+
+        $luminans = 0.2126 * $kanal[0] + 0.7152 * $kanal[1] + 0.0722 * $kanal[2];
+
+        return (1.05 / ($luminans + 0.05)) > (($luminans + 0.05) / 0.05);
     }
 }

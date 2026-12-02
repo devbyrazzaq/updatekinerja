@@ -1,0 +1,322 @@
+/* ============================================================
+   Preline UI untuk Filament v5 — rujukan: DESIGN-preline.md
+   - Hanya bentuk, border, elevasi, tipografi yang di-override.
+   - Warna tetap dari ->colors() panel (primary = Blue, gray = Neutral);
+     tidak ada hex di sini, semua lewat kelas gray-* / primary-*.
+   - Light: kanvas gray-50, permukaan putih, border gray-200.
+     Dark : kanvas gray-900, permukaan gray-800, border gray-700
+     (gray = Neutral, jadi setara neutral-* milik Preline).
+   ============================================================ */
+
+/* --- Kanvas & tipografi halaman -------------------------------- */
+
+.fi-body {
+    @apply bg-gray-50 text-gray-800 dark:bg-gray-900 dark:text-gray-200;
+}
+
+.fi-header-heading {
+    @apply text-xl font-semibold tracking-normal text-gray-800 sm:text-2xl dark:text-gray-100;
+}
+
+.fi-header-subheading {
+    @apply mt-1 text-sm text-gray-500 dark:text-gray-400;
+}
+
+.fi-section-header-heading {
+    @apply text-base font-semibold text-gray-800 dark:text-gray-100;
+}
+
+.fi-fo-field-label,
+.fi-fieldset > legend {
+    @apply font-medium text-gray-800 dark:text-gray-200;
+}
+
+/* --- Chrome: header & sidebar ------------------------------------ */
+
+.fi-topbar {
+    @apply border-b border-gray-200 bg-white shadow-none ring-0 dark:border-gray-700 dark:bg-gray-800;
+}
+
+.fi-sidebar {
+    @apply bg-white lg:border-e lg:border-gray-200 dark:bg-gray-800 dark:lg:border-gray-700;
+}
+
+.fi-sidebar.fi-sidebar-open {
+    @apply lg:bg-white dark:lg:bg-gray-800;
+}
+
+.fi-sidebar-header {
+    @apply ring-gray-200 dark:ring-gray-700;
+}
+
+.fi-sidebar-group-label {
+    @apply text-xs font-medium tracking-wide text-gray-500 uppercase dark:text-gray-400;
+}
+
+.fi-sidebar-item-btn {
+    @apply gap-x-3.5 px-2.5 py-2;
+}
+
+.fi-sidebar-item-label {
+    @apply font-normal text-gray-800 dark:text-gray-200;
+}
+
+.fi-sidebar-item-btn > .fi-icon {
+    @apply text-gray-500 dark:text-gray-400;
+}
+
+.fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn {
+    @apply hover:bg-gray-100 focus-visible:bg-gray-100 dark:hover:bg-gray-700 dark:focus-visible:bg-gray-700;
+}
+
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
+    @apply bg-gray-100 dark:bg-gray-700;
+
+    & > .fi-sidebar-item-label {
+        @apply font-medium text-gray-800 dark:text-white;
+    }
+
+    & > .fi-icon {
+        @apply text-gray-800 dark:text-white;
+    }
+}
+
+/* --- Tombol ------------------------------------------------------ */
+
+.fi-btn {
+    @apply rounded-lg font-medium;
+
+    &.fi-outlined {
+        @apply shadow-2xs;
+    }
+
+    /* Tombol putih / abu (tanpa warna): border gray-200 + shadow-2xs */
+    &:not(.fi-outlined):not(.fi-color) {
+        @apply text-gray-800 shadow-2xs ring-gray-200 dark:bg-gray-800 dark:text-white dark:ring-gray-700;
+
+        &:not(.fi-disabled):not([disabled]) {
+            @apply hover:bg-gray-50 dark:hover:bg-gray-700;
+        }
+    }
+}
+
+.fi-btn-group {
+    @apply shadow-2xs ring-gray-200 dark:ring-gray-700;
+}
+
+.fi-icon-btn {
+    @apply rounded-lg;
+}
+
+/* --- Input & form ------------------------------------------------ */
+
+.fi-input-wrp {
+    @apply rounded-lg shadow-2xs ring-gray-200 dark:bg-gray-900 dark:ring-gray-700;
+
+    &:not(.fi-disabled):not(:has(.fi-ac-action:focus)) {
+        @apply focus-within:ring-primary-500 dark:focus-within:ring-primary-500;
+    }
+
+    &.fi-disabled {
+        @apply bg-gray-50 dark:bg-gray-800;
+    }
+}
+
+.fi-input::placeholder {
+    @apply text-gray-400 dark:text-gray-500;
+}
+
+.fi-checkbox-input,
+.fi-radio-input {
+    @apply shadow-2xs ring-gray-200 dark:bg-gray-900 dark:ring-gray-700;
+}
+
+.fi-fieldset {
+    @apply rounded-xl border-gray-200 dark:border-gray-700;
+}
+
+/* --- Kartu / section --------------------------------------------- */
+
+.fi-section:not(.fi-section-not-contained):not(.fi-aside),
+.fi-section:not(.fi-section-not-contained).fi-aside > .fi-section-content-ctn {
+    @apply rounded-xl bg-white shadow-2xs ring-gray-200 dark:bg-gray-800 dark:ring-gray-700;
+}
+
+.fi-section:not(.fi-section-not-contained):not(.fi-aside) {
+    & > .fi-section-header {
+        @apply px-5 py-3;
+    }
+
+    &.fi-section-has-header:not(.fi-collapsed) > .fi-section-content-ctn {
+        @apply border-gray-200 dark:border-gray-700;
+    }
+
+    &:not(.fi-divided) > .fi-section-content-ctn > .fi-section-content {
+        @apply p-5;
+    }
+
+    & > .fi-section-content-ctn > .fi-section-footer {
+        @apply rounded-b-xl border-gray-200 bg-gray-50 px-5 py-3 dark:border-gray-700 dark:bg-gray-800;
+    }
+}
+
+/* --- Tabel ------------------------------------------------------- */
+
+.fi-ta-ctn {
+    @apply rounded-xl bg-white shadow-2xs ring-gray-200 dark:bg-gray-800 dark:ring-gray-700;
+}
+
+.fi-ta-header-ctn,
+.fi-ta-header-toolbar {
+    @apply border-gray-200 dark:border-gray-700;
+}
+
+.fi-ta-table {
+    @apply divide-gray-200 dark:divide-gray-700;
+
+    & > thead > tr {
+        @apply bg-gray-50 dark:bg-gray-700/40;
+    }
+
+    & > tbody {
+        @apply divide-gray-200 dark:divide-gray-700;
+    }
+}
+
+.fi-ta-header-cell {
+    @apply py-3 text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400;
+}
+
+.fi-ta-header-cell-sort-btn {
+    @apply text-xs font-semibold tracking-wide uppercase;
+}
+
+.fi-ta-row {
+    @apply transition-colors hover:bg-gray-50 dark:hover:bg-gray-700/40;
+}
+
+.fi-ta-text-item {
+    @apply text-gray-800 dark:text-gray-200;
+}
+
+.fi-pagination {
+    @apply text-gray-800 dark:text-gray-200;
+}
+
+/* --- Badge: pola "soft" Preline (pill, tanpa ring) ---------------- */
+
+.fi-badge {
+    @apply rounded-full ring-0;
+}
+
+/* --- Tab --------------------------------------------------------- */
+
+.fi-tabs:not(.fi-contained):not(.fi-vertical) {
+    @apply rounded-lg bg-gray-100 p-1 shadow-none ring-0 dark:bg-gray-800;
+}
+
+.fi-tabs:not(.fi-contained):not(.fi-vertical) .fi-tabs-item {
+    @apply rounded-lg text-gray-500 hover:bg-transparent hover:text-gray-800 dark:text-gray-400 dark:hover:bg-transparent dark:hover:text-white;
+
+    &.fi-active {
+        @apply bg-white shadow-2xs dark:bg-gray-700;
+
+        & .fi-tabs-item-label {
+            @apply text-gray-800 dark:text-white;
+        }
+    }
+}
+
+/* Tab di dalam kartu (contained): gaya underline */
+.fi-tabs.fi-contained:not(.fi-vertical) {
+    @apply border-gray-200 py-0 dark:border-gray-700;
+
+    & .fi-tabs-item {
+        @apply -mb-px rounded-none border-b-2 border-transparent px-1 py-3 hover:bg-transparent dark:hover:bg-transparent;
+
+        &.fi-active {
+            @apply border-primary-600 bg-transparent dark:border-primary-500 dark:bg-transparent;
+        }
+    }
+}
+
+/* --- Stat card ---------------------------------------------------- */
+
+.fi-wi-stats-overview-stat {
+    @apply rounded-xl p-5 shadow-2xs ring-gray-200 dark:bg-gray-800 dark:ring-gray-700;
+
+    & .fi-wi-stats-overview-stat-label {
+        @apply text-xs font-medium tracking-wide uppercase;
+    }
+
+    & .fi-wi-stats-overview-stat-value {
+        @apply text-2xl font-medium tracking-normal text-gray-800 dark:text-gray-100;
+    }
+}
+
+/* Widget lain (account, chart, dsb.) memakai kartu section */
+.fi-wi-widget .fi-section:not(.fi-section-not-contained) {
+    @apply shadow-2xs;
+}
+
+/* --- Dropdown ----------------------------------------------------- */
+
+.fi-dropdown-panel {
+    @apply rounded-lg shadow-md ring-gray-200 dark:bg-gray-800 dark:ring-gray-700;
+}
+
+.fi-dropdown-list {
+    @apply gap-0.5;
+}
+
+.fi-dropdown-list-item {
+    @apply gap-x-3.5 rounded-lg px-3 py-2 text-gray-800 hover:bg-gray-100 focus-visible:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700 dark:focus-visible:bg-gray-700;
+}
+
+.fi-dropdown-header {
+    @apply border-gray-200 dark:border-gray-700;
+}
+
+/* --- Modal -------------------------------------------------------- */
+
+.fi-modal > .fi-modal-close-overlay {
+    @apply bg-gray-900/50 dark:bg-gray-900/80;
+}
+
+.fi-modal > .fi-modal-window-ctn > .fi-modal-window {
+    @apply shadow-sm ring-gray-200 dark:bg-gray-800 dark:ring-gray-700;
+
+    & .fi-modal-heading {
+        @apply font-bold text-gray-800 dark:text-white;
+    }
+
+    & .fi-modal-close-btn {
+        @apply size-8 rounded-full bg-gray-100 text-gray-800 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-400 dark:hover:bg-gray-600;
+    }
+}
+
+/* Modal form & slide-over: struktur header | body | footer bergaris.
+   Modal konfirmasi rata tengah (ikon) dibiarkan tanpa garis. */
+.fi-modal > .fi-modal-window-ctn > .fi-modal-window.fi-modal-window-has-content:not(.fi-align-center) {
+    & > .fi-modal-header {
+        @apply border-b border-gray-200 bg-white pt-4 pb-4 dark:border-gray-700 dark:bg-gray-800;
+    }
+
+    & > .fi-modal-footer {
+        @apply border-t border-gray-200 bg-white pt-4 pb-4 dark:border-gray-700 dark:bg-gray-800;
+    }
+
+    & .fi-modal-close-btn {
+        @apply top-3.5;
+    }
+}
+
+/* --- Notifikasi & tooltip ---------------------------------------- */
+
+.fi-no-notification:not(.fi-inline) {
+    @apply rounded-xl shadow-md ring-gray-200 dark:bg-gray-800 dark:ring-gray-700;
+}
+
+.fi-simple-main {
+    @apply rounded-xl shadow-2xs ring-gray-200 dark:bg-gray-800 dark:ring-gray-700;
+}
